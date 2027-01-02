@@ -3,6 +3,16 @@
    ========================================================================== */
 
 (function () {
+  const isPreview = new URLSearchParams(location.search).has('preview') && window.parent !== window;
+  let shelfCleanup, lazyObservers=[], routeVersion=0, previewSelection;
+  const scripts=new Map();
+  function loadScript(src) {
+    if(!scripts.has(src))scripts.set(src,new Promise((resolve,reject)=>{
+      const el=document.createElement('script');el.src=src;el.onload=resolve;
+      el.onerror=()=>{scripts.delete(src);el.remove();reject(Error('Không tải được '+src));};document.head.append(el);
+    }));
+    return scripts.get(src);
+  }
   const appMain = document.getElementById('app-main');
   const navLinks = document.querySelectorAll('.nav-link');
   const mobileNavLinks = document.querySelectorAll('.mobile-nav-link');
@@ -162,7 +172,6 @@
       active3DController.dispose();
     }
     active3DController = null;
-    window.__map3DController = null;
   }
 
   function cleanupScrollReveal() {
@@ -243,6 +252,7 @@
     modalBackdrop.classList.remove('open');
     modalBackdrop.setAttribute('aria-hidden', 'true');
     activeLightboxNav = null;
+    modalContent.replaceChildren();
     if (!isDrawerOpen()) {
       document.body.style.overflow = '';
     }
@@ -265,7 +275,7 @@
     const g = items[idx];
     if (!g) return;
     const hasMultiple = items.length > 1;
-    const safeImg = escapeHtml(g.imgSrc || '');
+    const safeImg = escapeHtml(g.imgSrc || Cham.blank);
 
     openModal(
       `
@@ -309,8 +319,10 @@
   }
 
   function openEbookModal() {
-    const d1 = window.CHAM_DATA && window.CHAM_DATA.hocThoVan && window.CHAM_DATA.hocThoVan.bands[0];
-    if (!d1 || !d1.ebookChapters || !d1.ebookChapters.length) return;
+    const d1 = window.CHAM_DATA && window.CHAM_DATA.hocThoVan && window.CHAM_DATA.hocThoVan.bands.find(b=>b.type==='ebook-intro');
+    if (!d1 || !d1.ebookChapters || !d1.ebookChapters.length) {
+      openModal('<h2>Sách điện tử</h2><p>Chưa có chương sách được đăng.</p>');return;
+    }
     let chapIdx = 0;
 
     function renderEbook() {
@@ -355,7 +367,7 @@
      2. REUSABLE 3D VIEWER SHELL & CONTROLS
      ======================================================================== */
   function render3DViewerHTML(prefix, modelKeys, defaultKey) {
-    const metaMap = (window.CHAM_3D && window.CHAM_3D.MODEL_META) || {};
+    const metaMap = window.CHAM_DATA.site.modelMeta;
     const meta = metaMap[defaultKey] || { name: defaultKey, desc: '' };
     const touchFirst = isTouchFirstDevice();
     const initialInteractive = !touchFirst;
@@ -393,6 +405,7 @@
         </div>
         <div class="viewer-3d-canvas-wrap ${initialInteractive ? 'is-interactive' : 'touch-locked'}" id="${escapeHtml(prefix)}-3d-canvas"></div>
         <div class="viewer-3d-info">
+          <div class="model-recording">${recordingPlayer(meta)}</div>
           <span id="${escapeHtml(prefix)}-3d-info-text">${escapeHtml(meta.name)} — ${escapeHtml(meta.desc)}</span>
           <span id="${escapeHtml(prefix)}-3d-hint" style="opacity:0.78;font-size:0.78rem;">${escapeHtml(hintText)}</span>
         </div>
@@ -401,15 +414,54 @@
   }
 
   function wire3DViewer(prefix, defaultKey) {
+    const el=document.getElementById(prefix+'-3d-canvas');
+    if(!el)return;
+    const tabs=document.getElementById(prefix+'-3d-tabs');
+    const select=key=>{
+      if(!window.CHAM_DATA.site.modelMeta[key])return;
+      defaultKey=key;
+      for(const tab of tabs.children) {
+        tab.classList.toggle('active',tab.dataset.model===key);
+        tab.setAttribute('aria-pressed',String(tab.dataset.model===key));
+      }
+      const model=window.CHAM_DATA.site.modelMeta[key];
+      const {name,desc}=model;
+      const sound=el.parentElement.querySelector('.model-recording');
+      sound.querySelector('audio')?.pause();
+      sound.innerHTML=recordingPlayer(model);
+      document.getElementById(prefix+'-3d-info-text').textContent=name+' — '+desc;
+      active3DController?.switchModel(key);
+      if(active3DController)syncSpinUI(prefix,active3DController.isAutoRotating());
+    };
+    tabs.onclick=e=>{const tab=e.target.closest('[data-model]');if(tab)select(tab.dataset.model);};
+    tabs.addEventListener('select-model',e=>select(e.detail));
+    const version=routeVersion;
+    const observer=new IntersectionObserver(async entries=>{
+      if(!entries.some(e=>e.isIntersecting))return;
+      observer.disconnect();
+      try {
+        await loadScript('assets/vendor/three.min.js');
+        await loadScript('js/three-models.js');
+        if(version!==routeVersion||!el.isConnected)return;
+        mount3DViewer(prefix,defaultKey);
+      } catch {if(el.isConnected)el.textContent='Chưa tải được mô hình. Hãy tải lại trang để thử lại.';}
+    },{rootMargin:'250px'});
+    observer.observe(el);lazyObservers.push(observer);
+  }
+  function syncSpinUI(prefix,isRotating) {
+    const spinBtn=document.getElementById(prefix+'-3d-spin');
+    if(!spinBtn)return;
+    spinBtn.setAttribute('aria-pressed',String(isRotating));
+    setButtonIconLabel(spinBtn,isRotating?'pause':'play',isRotating?'Tạm dừng xoay':'Tự xoay',14);
+  }
+  function mount3DViewer(prefix, defaultKey) {
     cleanupActive3D();
     if (!window.CHAM_3D || typeof window.CHAM_3D.mountViewer !== 'function') return null;
 
     const canvasWrap = document.getElementById(`${prefix}-3d-canvas`);
-    const ctrl = window.CHAM_3D.mountViewer(`${prefix}-3d-canvas`, defaultKey);
+    const ctrl = window.CHAM_3D.mountViewer(`${prefix}-3d-canvas`, defaultKey,loadScript);
     active3DController = ctrl;
 
-    const tabs = document.querySelectorAll(`#${prefix}-3d-tabs .viewer-tab-btn`);
-    const infoEl = document.getElementById(`${prefix}-3d-info-text`);
     const lockBtn = document.getElementById(`${prefix}-3d-lock`);
     const spinBtn = document.getElementById(`${prefix}-3d-spin`);
     const zoomInBtn = document.getElementById(`${prefix}-3d-zoom-in`);
@@ -429,35 +481,14 @@
       }
     }
 
-    function syncSpinUI(isRotating) {
-      if (spinBtn) {
-        spinBtn.setAttribute('aria-pressed', isRotating ? 'true' : 'false');
-        setButtonIconLabel(spinBtn, isRotating ? 'pause' : 'play', isRotating ? 'Tạm dừng xoay' : 'Tự xoay', 14);
-      }
-    }
-
     if (ctrl) {
       if (typeof ctrl.isInteractive === 'function') syncLockUI(ctrl.isInteractive());
-      if (typeof ctrl.isAutoRotating === 'function') syncSpinUI(ctrl.isAutoRotating());
+      if (typeof ctrl.isAutoRotating === 'function') syncSpinUI(prefix,ctrl.isAutoRotating());
     } else {
       [zoomInBtn, zoomOutBtn, lockBtn, spinBtn, resetBtn].forEach((b) => {
         if (b) b.disabled = true;
       });
     }
-
-    tabs.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const key = btn.getAttribute('data-model');
-        tabs.forEach((b) => {
-          const match = b === btn;
-          b.classList.toggle('active', match);
-          b.setAttribute('aria-pressed', match ? 'true' : 'false');
-        });
-        if (ctrl && typeof ctrl.switchModel === 'function') ctrl.switchModel(key);
-        const meta = window.CHAM_3D.MODEL_META && window.CHAM_3D.MODEL_META[key];
-        if (meta && infoEl) infoEl.textContent = `${meta.name} — ${meta.desc}`;
-      });
-    });
 
     if (zoomInBtn && ctrl) {
       zoomInBtn.addEventListener('click', () => ctrl.zoomIn());
@@ -474,7 +505,7 @@
     if (spinBtn && ctrl) {
       spinBtn.addEventListener('click', () => {
         const next = ctrl.toggleAutoRotate();
-        syncSpinUI(next);
+        syncSpinUI(prefix,next);
       });
     }
     if (resetBtn && ctrl) {
@@ -575,7 +606,7 @@
     openModal(`
       <div class="logo-story-modal">
         <div class="logo-story-header">
-          <img class="logo-story-logo" src="assets/images/cham-logo.png" alt="Biểu trưng CHẠM" width="112" height="109" />
+          <img class="logo-story-logo" src="${escapeHtml(window.CHAM_DATA.site.home.logoSrc || Cham.blank)}" alt="Biểu trưng CHẠM" width="112" height="109" />
           <div>
             <h2>${escapeHtml(story.title)}</h2>
             <p>${escapeHtml(story.buttonLabel)}</p>
@@ -656,10 +687,12 @@
     }
 
     // Auto-play narration immediately when opening Logo Story (user gesture)
-    audio.play().catch(() => syncVoiceUI(false));
+    audio.addEventListener('error',()=>{if(logoVoiceAudio===audio)showToast('Không mở được bản thuyết minh. Hãy kiểm tra tệp âm thanh.');});
+    if (!isPreview && story.autoPlay!==false) audio.play().catch(() => syncVoiceUI(false));
   }
 
   function renderHome() {
+    const home = window.CHAM_DATA.site.home;
     const { brand, homeIntro, exploreCards, homeGallery } = window.CHAM_DATA;
     const galleryItems = homeGallery || [];
     const logoStory = brand.logoStory || {};
@@ -675,10 +708,10 @@
       <section class="opening-edition opening-scroll-stage" id="home-opening-stage">
         <div class="opening-sticky" id="home-opening-sticky">
           <div class="hero-bg-loop" aria-hidden="true">
-            <div class="hero-bg-slide hero-bg-slide-1" style="background-image:url('assets/images/hero-bg-1.jpg')"></div>
-            <div class="hero-bg-slide hero-bg-slide-2" style="background-image:url('assets/images/hero-bg-2.jpg')"></div>
-            <div class="hero-bg-slide hero-bg-slide-3" style="background-image:url('assets/images/hero-bg-3.jpg')"></div>
-            <div class="hero-bg-slide hero-bg-slide-4" style="background-image:url('assets/images/hero-bg-4.jpg')"></div>
+            <div class="hero-bg-slide hero-bg-slide-1" style="background-image:url('${escapeHtml(home.backgrounds[0] || Cham.blank)}')"></div>
+            <div class="hero-bg-slide hero-bg-slide-2" style="background-image:url('${escapeHtml(home.backgrounds[1] || Cham.blank)}')"></div>
+            <div class="hero-bg-slide hero-bg-slide-3" style="background-image:url('${escapeHtml(home.backgrounds[2] || Cham.blank)}')"></div>
+            <div class="hero-bg-slide hero-bg-slide-4" style="background-image:url('${escapeHtml(home.backgrounds[3] || Cham.blank)}')"></div>
             <div class="hero-bg-veil"></div>
           </div>
           <div class="opening-welcome-aura" id="hero-welcome-aura" aria-hidden="true"></div>
@@ -690,16 +723,16 @@
             <div class="opening-copy" id="hero-copy-col">
               ${brand.kicker ? `<p class="opening-kicker">${escapeHtml(brand.kicker)}</p>` : ''}
               <div class="opening-lockup">
-                <img class="opening-logo-img" src="assets/images/cham-logo.png" alt="" width="66" height="64" aria-hidden="true" />
+                <img class="opening-logo-img" src="${escapeHtml(home.logoSrc || Cham.blank)}" alt="" width="66" height="64" aria-hidden="true" />
                 <h1 class="opening-title">${escapeHtml(brand.name)}</h1>
               </div>
               ${brand.slogan ? `<p class="opening-slogan">${escapeHtml(brand.slogan)}</p>` : ''}
               <div class="opening-poem">${poemLinesHTML}</div>
               <div class="opening-actions">
-                <a href="#loi-bac" class="btn btn-opening-gold">Khám phá Không gian CHẠM</a>
-                <a href="#khong-gian-truong-em" class="btn btn-opening-gold">Không Gian Văn Hóa Trường Em</a>
-                <a href="#ban-do-diem-cham" class="btn btn-opening-gold">Mở bản đồ Điểm chạm 3D</a>
-                <a href="#ket-noi" class="btn btn-opening-gold">Kết Nối</a>
+                <a href="#loi-bac" class="btn btn-opening-gold">${escapeHtml(home.actions[0])}</a>
+                <a href="#khong-gian-truong-em" class="btn btn-opening-gold">${escapeHtml(home.actions[1])}</a>
+                <a href="#ban-do-diem-cham" class="btn btn-opening-gold">${escapeHtml(home.actions[2])}</a>
+                <a href="#ket-noi" class="btn btn-opening-gold">${escapeHtml(home.actions[3])}</a>
               </div>
             </div>
 
@@ -710,7 +743,7 @@
                     <span class="emblem-finger-cue" id="hero-finger-cue" aria-hidden="true">Thuyết Minh Logo</span>
                     <span class="emblem-ripple emblem-ripple-1" aria-hidden="true"></span>
                     <span class="emblem-ripple emblem-ripple-2" aria-hidden="true"></span>
-                    <img class="opening-logo-hero" src="assets/images/cham-logo.png" alt="Biểu trưng CHẠM" width="640" height="623" />
+                    <img class="opening-logo-hero" src="${escapeHtml(home.logoSrc || Cham.blank)}" alt="Biểu trưng CHẠM" width="640" height="623" />
                     <span class="emblem-sheen" aria-hidden="true"></span>
                   </span>
                 </button>
@@ -720,14 +753,14 @@
           </div>
 
           <div class="opening-welcome-copy" id="hero-welcome-copy">
-            <p class="welcome-kicker">TỪ ĐIỂM CHẠM SỐ ĐẾN NHỊP THỞ THÀNH PHỐ BÁC</p>
-            <h2 class="welcome-greeting" aria-label="Chào Mừng Bạn Đến Với CHẠM">
-              <span class="tw-ghost" aria-hidden="true">Chào Mừng Bạn Đến Với CHẠM</span>
+            <p class="welcome-kicker">${escapeHtml(home.welcomeKicker)}</p>
+            <h2 class="welcome-greeting" aria-label="${escapeHtml(home.greeting)}">
+              <span class="tw-ghost" aria-hidden="true">${escapeHtml(home.greeting)}</span>
               <span class="tw-live" aria-hidden="true"><span id="welcome-greeting-typed"></span><span class="tw-caret is-done" id="welcome-caret"></span></span>
             </h2>
-            <p class="welcome-sub">Hành trình khám phá Không gian văn hóa Hồ Chí Minh của tuổi trẻ Thành phố Bác</p>
+            <p class="welcome-sub">${escapeHtml(home.welcomeLead)}</p>
             <a href="#home-explore-section" class="welcome-scroll-cue" id="welcome-scroll-cue">
-              <span>Khám Phá Không Gian CHẠM</span>
+              <span>${escapeHtml(home.exploreTitle)}</span>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </a>
           </div>
@@ -738,15 +771,15 @@
       <section class="section-block band-alt" id="home-explore-section">
         <div class="container">
           <div class="section-header">
-            <h2 data-typewriter>Khám Phá Không Gian CHẠM</h2>
-            <p class="section-lead" data-reveal="up">Năm không gian liên hoàn dẫn dắt học sinh học tập, cảm thụ và vận dụng sáng tạo tư tưởng, văn hóa Hồ Chí Minh trong nhịp sống số của Thành phố Bác.</p>
+            <h2 data-typewriter>${escapeHtml(home.exploreTitle)}</h2>
+            <p class="section-lead" data-reveal="up">${escapeHtml(home.exploreLead)}</p>
           </div>
 
           <div class="chapters-panoramic-grid">
             ${(exploreCards || []).map((c) => `
               <a href="#${escapeHtml(c.id)}" class="chapter-banner-card" data-reveal="scale">
                 <div class="chapter-banner-media">
-                  <img src="${escapeHtml(c.imgSrc)}" alt="${escapeHtml(c.title)}" loading="lazy" />
+                  <img src="${escapeHtml(c.imgSrc || Cham.blank)}" alt="${escapeHtml(c.title)}" loading="lazy" />
                 </div>
                 <div class="chapter-banner-foot">
                   <div class="chapter-banner-info">
@@ -762,7 +795,7 @@
       </section>
 
       <!-- 3. LỜI NGỎ & GIÁ TRỊ CHẠM (Open 2-Column Magazine Essay) -->
-      <section class="section-block">
+      <section class="section-block" id="home-intro">
         <div class="container">
           <div class="manifesto-grid">
             <div class="manifesto-prose" data-reveal="left">
@@ -787,24 +820,25 @@
                 `).join('')}
               </div>
               <figure class="manifesto-art-card" id="intro-art-card" data-reveal="scale" role="button" tabindex="0" aria-label="Phóng to tranh minh họa Không gian học tập số CHẠM">
-                <img src="assets/images/intro-van-tho-bac.jpg" alt="Không gian học tập số CHẠM – Vần thơ của Bác vần thơ thép, mà vẫn mênh mông, bát ngát tình" loading="lazy" />
+                <img src="${escapeHtml(home.introImage || Cham.blank)}" alt="Không gian học tập số CHẠM – Vần thơ của Bác vần thơ thép, mà vẫn mênh mông, bát ngát tình" loading="lazy" />
               </figure>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 4. KHÔNG GIAN DI SẢN 3D – DẤU ẤN THÀNH PHỐ BÁC (Asymmetric Photo Mosaic) -->
-      <section class="section-block band-alt">
+      <!-- 4. ${escapeHtml(home.galleryTitle)} (Asymmetric Photo Mosaic) -->
+      <section class="section-block band-alt" id="home-gallery">
         <div class="container">
           <div class="section-header">
-            <h2 data-typewriter>KHÔNG GIAN DI SẢN 3D – DẤU ẤN THÀNH PHỐ BÁC</h2>
-            <p class="section-lead" data-reveal="up">Những mô hình thủ công về Bến Nhà Rồng, Nhà thờ Đức Bà, Ủy ban nhân dân Thành phố, Đền Bến Dược và Dinh Độc Lập do chính học sinh Trường THPT Nguyễn Chí Thanh tự tay thực hiện, nay được quét 3D để lưu giữ và tương tác trực tiếp trên không gian số – nơi sự tỉ mỉ của bàn tay gặp gỡ nhịp điệu của công nghệ.</p>
+            <h2 data-typewriter>${escapeHtml(home.galleryTitle)}</h2>
+            <p class="section-lead" data-reveal="up">${escapeHtml(home.galleryLead)}</p>
           </div>
           <div class="photo-mosaic">
+            ${galleryItems.length?'':Reading.placeholder()}
             ${galleryItems.map((g, idx) => `
               <figure class="mosaic-tile ${escapeHtml(g.cls || '')}" data-reveal="scale" role="button" tabindex="0" data-mosaic-idx="${idx}" aria-label="Xem ảnh ${escapeHtml(g.title)}">
-                <img src="${escapeHtml(g.imgSrc)}" alt="${escapeHtml(g.title)}" loading="lazy" />
+                <img src="${escapeHtml(g.imgSrc || Cham.blank)}" alt="${escapeHtml(g.title)}" loading="lazy" />
                 <figcaption class="mosaic-overlay">
                   <span class="mosaic-meta">${escapeHtml(g.tag)}</span>
                   <span class="mosaic-title">${escapeHtml(g.title)}</span>
@@ -816,24 +850,24 @@
       </section>
 
       <!-- 5. MÔ HÌNH 3D DI SẢN THÀNH PHỐ BÁC (Dark Bronze-Umber Chamber) -->
-      <section class="section-block chamber-band">
+      <section class="section-block chamber-band" id="home-models">
         <div class="container">
           <div class="chamber-header">
-            <h2 data-typewriter>Mô hình 3D di sản Thành phố Bác</h2>
-            <p data-reveal="up">Những mô hình thủ công về Bến Nhà Rồng, Nhà thờ Đức Bà, Ủy ban nhân dân Thành phố, Đền Bến Dược và Dinh Độc Lập do chính học sinh Trường THPT Nguyễn Chí Thanh tự tay thực hiện, nay được quét 3D để lưu giữ và tương tác trực tiếp trên không gian số – nơi sự tỉ mỉ của bàn tay gặp gỡ nhịp điệu của công nghệ.</p>
+            <h2 data-typewriter>${escapeHtml(home.modelsTitle)}</h2>
+            <p data-reveal="up">${escapeHtml(home.modelsLead)}</p>
           </div>
           <div data-reveal="up">
-            ${render3DViewerHTML('home', ['nharong', 'nhathoducba', 'ubnd', 'denbenduoc', 'dinhdoclap'], 'nharong')}
+            ${render3DViewerHTML('home', home.models, home.defaultModel)}
           </div>
         </div>
       </section>
 
-      <!-- 6. KẾT NỐI CÁC KÊNH CỦA CHẠM (4-Column Hairline Directory) -->
-      <section class="section-block">
+      <!-- 6. ${escapeHtml(home.channelsTitle)} (4-Column Hairline Directory) -->
+      <section class="section-block" id="home-channels">
         <div class="container">
           <div class="section-header">
-            <h2 data-typewriter>KẾT NỐI CÁC KÊNH CỦA CHẠM</h2>
-            <p class="section-lead" data-reveal="up">Lan tỏa những câu chuyện, giai điệu và dấu ấn sáng tạo của CHẠM trên hành trình kết nối đa nền tảng.</p>
+            <h2 data-typewriter>${escapeHtml(home.channelsTitle)}</h2>
+            <p class="section-lead" data-reveal="up">${escapeHtml(home.channelsLead)}</p>
           </div>
           ${renderChannelsGridHTML()}
         </div>
@@ -881,7 +915,7 @@
               tag: 'Không gian học tập số CHẠM',
               title: '“Vần thơ của Bác vần thơ thép – Mà vẫn mênh mông, bát ngát tình”',
               desc: 'Minh họa không gian học tập Ngữ văn và sáng tạo đa phương tiện của học sinh THPT Thành phố Bác.',
-              imgSrc: 'assets/images/intro-van-tho-bac.jpg'
+              imgSrc: home.introImage
             }
           ],
           0
@@ -906,7 +940,7 @@
       });
     });
 
-    wire3DViewer('home', 'nharong');
+    wire3DViewer('home', home.defaultModel);
     initHomeWelcomeScroll();
   }
 
@@ -934,7 +968,7 @@
     const exploreSection = document.getElementById('home-explore-section');
     const exploreInner = exploreSection ? exploreSection.querySelector('.container') : null;
     const headerEl = document.querySelector('.site-header');
-    const phrase = 'Chào Mừng Bạn Đến Với CHẠM';
+    const phrase = window.CHAM_DATA.site.home.greeting;
 
     const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
     const easeInOutSine = (t) => -(Math.cos(Math.PI * t) - 1) / 2;
@@ -1006,7 +1040,7 @@
       stage.classList.remove('is-centered', 'is-short-fallback');
     }
 
-    if (prefersReducedMotion()) {
+    if (isPreview || prefersReducedMotion()) {
       stage.classList.add('is-reduced');
       if (typedEl) typedEl.textContent = phrase;
       if (caret) caret.classList.add('is-done');
@@ -1328,7 +1362,7 @@
               ${band.content.imgCaption ? `<figcaption>${escapeHtml(band.content.imgCaption)}</figcaption>` : ''}
             </figure>
           `
-          : '';
+          : Reading.placeholder();
         bodyHTML = `
           <div class="editorial-split">
             <p style="font-size:1.04rem;line-height:1.75;color:var(--ink-secondary);max-width:58ch;">${escapeHtml(band.content.lead)}</p>
@@ -1359,9 +1393,9 @@
           <div class="ebook-callout">
             <div class="ebook-callout-copy">
               <h3>${escapeHtml(band.ebookTitle)}</h3>
-              <p>Đọc nhanh 4 chương tổng quan phong cách sáng tác Hồ Chí Minh trước khi đi sâu vào từng tác phẩm.</p>
+                <p>${band.ebookChapters.length?'Đọc nhanh '+band.ebookChapters.length+' chương tổng quan phong cách sáng tác Hồ Chí Minh trước khi đi sâu vào từng tác phẩm.':'Chưa có chương sách được đăng.'}</p>
             </div>
-            <button type="button" class="btn btn-bronze" id="open-ebook-btn">${icon('book', 16)}<span>Mở Ebook Ngữ văn 12</span></button>
+            ${band.ebookChapters.length?`<button type="button" class="btn btn-bronze" id="open-ebook-btn">${icon('book', 16)}<span>Mở Ebook Ngữ văn 12</span></button>`:''}
           </div>
           ${summaryTableHTML}
         `;
@@ -1381,7 +1415,7 @@
           const totalQuotes = band.quoteGroups.reduce((sum, g) => sum + ((g.quotes || []).length), 0);
           quotesBlockHTML = `
             <div class="quote-toolbar" data-quote-toolbar="${escapeHtml(band.id)}">
-              <div class="quote-filter-tabs" role="tablist" aria-label="Lọc lời dạy của Bác theo chủ đề">
+              <div class="quote-filter-tabs" role="group" aria-label="Lọc lời dạy của Bác theo chủ đề">
                 <button type="button" class="quote-filter-tab active" data-quote-filter="all" aria-pressed="true">Tất cả (${totalQuotes})</button>
                 ${band.quoteGroups.map((g) => `
                   <button type="button" class="quote-filter-tab" data-quote-filter="${escapeHtml(g.id)}" aria-pressed="false">${escapeHtml(g.label)}</button>
@@ -1397,7 +1431,7 @@
                   <h3 class="quote-group-heading">${escapeHtml(g.label)}</h3>
                   <div class="quote-list">
                     ${(g.quotes || []).map((q) => `
-                      <div class="quote-item">
+                      <div class="quote-item" data-audio="${escapeHtml(q.audioSrc)}">
                         <blockquote>${escapeHtml(q.text)}</blockquote>
                         <cite>— ${escapeHtml(q.source)}</cite>
                       </div>
@@ -1411,7 +1445,7 @@
           quotesBlockHTML = `
             <div class="quote-list" style="margin-bottom:32px;max-width:72ch;">
               ${(band.quotes || []).map((q) => `
-                <div class="quote-item">
+                <div class="quote-item" data-audio="${escapeHtml(q.audioSrc)}">
                   <blockquote>${escapeHtml(q.text)}</blockquote>
                   <cite>— ${escapeHtml(q.source)}</cite>
                 </div>
@@ -1420,19 +1454,17 @@
           `;
         }
 
-        const hasBookCovers = (band.books || []).some((b) => Boolean(b.imgSrc));
-        const booksHTML = hasBookCovers
-          ? `
+        const booksHTML = `
             <div class="books-showcase-section">
               <div class="books-showcase-header">
                 <h3>Tủ sách &amp; Chuyên đề về Bác</h3>
                 <p>Nhấn vào từng cuốn sách để xem giới thiệu chi tiết, điểm nổi bật, trích đoạn và nghe đọc.</p>
               </div>
-              <div class="books-showcase-grid">
+              <div data-shelf="${escapeHtml(band.title)}" class="books-showcase-grid">
                 ${(band.books || []).map((b, bIdx) => `
                   <button type="button" class="book-showcase-card" data-book-band="${escapeHtml(band.id)}" data-book-idx="${bIdx}" aria-label="Xem giới thiệu ${escapeHtml(b.title)}">
                     <div class="book-cover-stage">
-                      <img src="${escapeHtml(b.imgSrc || '')}" alt="Bìa sách ${escapeHtml(b.title)}" loading="lazy" />
+                      <img src="${escapeHtml(b.imgSrc || Cham.blank)}" alt="Bìa sách ${escapeHtml(b.title)}" loading="lazy" />
                     </div>
                     <div class="book-card-body">
                       <span class="card-tag">${escapeHtml(b.tag)}</span>
@@ -1444,17 +1476,6 @@
                   </button>
                 `).join('')}
               </div>
-            </div>
-          `
-          : `
-            <div class="editorial-columns-3">
-              ${(band.books || []).map((b) => `
-                <div class="editorial-entry">
-                  <span class="card-tag" style="font-style:italic;color:var(--bronze);">${escapeHtml(b.tag)}</span>
-                  <h3>${escapeHtml(b.title)}</h3>
-                  <p>${escapeHtml(b.desc)}</p>
-                </div>
-              `).join('')}
             </div>
           `;
 
@@ -1480,12 +1501,12 @@
             <div class="editorial-notes-list" style="margin-bottom:20px;">
               ${(w.highlights || []).map((h) => `<div class="editorial-note"><p>${escapeHtml(h)}</p></div>`).join('')}
             </div>
-            <blockquote style="font-family:var(--font-display);font-style:italic;font-size:1.18rem;line-height:1.62;color:var(--ink-primary);padding-left:16px;border-left:2px solid var(--vermilion);">${escapeHtml(w.quote)}</blockquote>
+            <blockquote style="font-family:var(--font-display);font-style:italic;font-size:1.18rem;line-height:1.62;color:var(--ink-primary);padding-left:16px;border-left:2px solid var(--vermilion);">${escapeHtml(w.quote)}</blockquote>${recordingPlayer(w)}
           </div>
         `;
         bodyHTML = w.imgSrc
           ? `<div class="editorial-split">${textHTML}${figHTML}</div>`
-          : `<div style="max-width:72ch;">${textHTML}</div>`;
+          : `<div class="editorial-split">${textHTML}${Reading.placeholder()}</div>`;
       } else if (band.type === 'poem-study') {
         const p = band.poem;
         const groupKey = `poem-${band.id}`;
@@ -1500,7 +1521,7 @@
 
         bodyHTML = `
           <div class="poem-spread">
-            <div class="poem-box">
+            <div class="poem-box" data-audio="${escapeHtml(p.audioSrc)}">
               <h3>${escapeHtml(p.title)}</h3>
               ${p.phienAm ? `
                 <div class="han-nom-grid">
@@ -1526,7 +1547,7 @@
                   <p class="art-caption">Minh họa AI — nhấn để phóng to trên nền giấy dó.</p>
                 </div>
               </div>
-            ` : ''}
+            ` : Reading.placeholder()}
           </div>
         `;
       } else if (band.type === 'gallery') {
@@ -1568,7 +1589,7 @@
                   <article class="urban-card">
                     <h4>${escapeHtml(u.title)}</h4>
                     <p class="urban-card-situation">${escapeHtml(u.situation)}</p>
-                    <blockquote class="urban-card-quote">${escapeHtml(u.quote)}</blockquote>
+                    <blockquote class="urban-card-quote">${escapeHtml(u.quote)}</blockquote>${recordingPlayer(u)}
                     <p class="urban-card-action"><strong>Hành động:</strong> ${escapeHtml(u.action)}</p>
                   </article>
                 `).join('')}
@@ -1598,14 +1619,14 @@
           : '';
 
         bodyHTML = `
-          <div class="gallery-grid">
+          <div data-shelf="${escapeHtml(band.title)}" class="gallery-grid">
             ${items.map((item, idx) => `
               <div class="art-plate" role="button" tabindex="0" data-lightbox-group="${escapeHtml(groupKey)}" data-lightbox-idx="${idx}" aria-label="Xem ảnh ${escapeHtml(item.title)}">
                 ${item.imgSrc ? `
                   <div class="art-thumb">
                     <img class="art-photo" src="${escapeHtml(item.imgSrc)}" alt="${escapeHtml(item.title)}" loading="lazy" />
                   </div>
-                ` : ''}
+                ` : Reading.placeholder()}
                 <div class="art-body">
                   <span class="card-tag">${escapeHtml(item.tag)}</span>
                   <h4>${escapeHtml(item.title)}</h4>
@@ -1625,13 +1646,6 @@
         const items = band.items || [];
         const categories = [...new Set(items.map((m) => m.category).filter(Boolean))];
         const showFilters = categories.length > 1 && items.length > 3;
-        const mediaCoverPool = [
-          'assets/images/ben-nha-rong-dem.jpg',
-          'assets/images/nha-hat-tphcm.jpg',
-          'assets/images/buu-dien-sai-gon.jpg',
-          'assets/images/landmark-81.jpg'
-        ];
-
         bodyHTML = `
           ${showFilters ? `
             <div class="media-filters" data-filter-band="${escapeHtml(band.id)}" role="group" aria-label="Lọc nội dung đa phương tiện">
@@ -1641,11 +1655,11 @@
               `).join('')}
             </div>
           ` : ''}
-          <div class="media-grid" data-media-grid="${escapeHtml(band.id)}">
+          <div data-shelf="${escapeHtml(band.title)}" class="media-grid" data-media-grid="${escapeHtml(band.id)}">
             ${items.map((m, idx) => `
               <div class="media-card" data-media-cat="${escapeHtml(m.category || '')}">
                 <div class="media-embed-placeholder">
-                  <img class="media-cover-img" src="${escapeHtml(m.imgSrc || mediaCoverPool[idx % mediaCoverPool.length])}" alt="${escapeHtml(m.title)}" loading="lazy" />
+                  <img class="media-cover-img" src="${escapeHtml(m.imgSrc || Cham.blank)}" alt="${escapeHtml(m.title)}" loading="lazy" />
                   <button type="button" class="play-circle" data-media-idx="${idx}" data-band-id="${escapeHtml(band.id)}" aria-label="Phát ${escapeHtml(m.title)}">${icon('play', 18)}</button>
                   <span style="position:absolute;left:0;right:0;bottom:0;padding:18px 12px 8px;background:linear-gradient(180deg,transparent,rgba(18,12,8,0.82));font-size:0.78rem;color:#F3EAD9;font-variant-numeric:tabular-nums;">${escapeHtml(m.sourceLabel)} • ${escapeHtml(m.duration)}</span>
                 </div>
@@ -1663,24 +1677,26 @@
         `;
       } else if (band.type === 'creative') {
         bodyHTML = `
-          <div class="editorial-columns-2">
+          <div data-shelf="${escapeHtml(band.title)}" class="editorial-columns-2">
             ${(band.items || []).map((c) => `
-              <div class="poem-box">
+              <div class="poem-box" data-audio="${escapeHtml(c.audioSrc)}">
                 <span class="card-tag">${escapeHtml(c.tag)}</span>
                 <h4 style="font-family:var(--font-display);font-size:1.36rem;font-weight:500;color:var(--ink-primary);margin-bottom:10px;">${escapeHtml(c.title)}</h4>
                 <div class="poem-stanza">${escapeHtml(c.body)}</div>
+                ${Reading.link(sectionKey,band,c)}
               </div>
             `).join('')}
           </div>
         `;
       } else if (band.type === 'collection') {
         bodyHTML = `
-          <div class="editorial-columns-3">
+          <div data-shelf="${escapeHtml(band.title)}" class="editorial-columns-3">
             ${(band.items || []).map((c) => `
               <div class="editorial-entry">
                 <span class="card-tag">${escapeHtml(c.tag)}</span>
                 <h3>${escapeHtml(c.title)}</h3>
                 <p>${escapeHtml(c.desc)}</p>
+                ${Reading.link(sectionKey,band,c)}
               </div>
             `).join('')}
           </div>
@@ -1705,36 +1721,6 @@
       `;
     }).join('');
 
-    const BAND_SHORT_LABELS = {
-      'lb-d1': 'Giới thiệu',
-      'lb-d2': 'Học liệu',
-      'lb-d3': 'Tư liệu & Ảnh',
-      'lb-d4': 'Mô hình 3D',
-      'lb-d5': 'Video & Podcast',
-      'lb-d6': 'Sáng tác',
-      'lb-d7': 'Sưu tầm',
-      'hv-d1': 'Tổng quan',
-      'hv-d2': 'Tuyên ngôn độc lập',
-      'hv-d3': 'Mộ (Chiều tối)',
-      'hv-d4': 'Cảnh khuya',
-      'hv-d5': 'Va-ren & Phan Bội Châu',
-      'hv-d6': 'Ngắm trăng',
-      'hv-d7': 'Sưu tầm',
-      'th-d1': 'Giới thiệu',
-      'th-d2': 'Tài liệu',
-      'th-d3': 'Tranh & Poster',
-      'th-d4': 'Mô hình 3D',
-      'th-d5': 'Video & Podcast',
-      'th-d6': 'Sáng tác',
-      'th-d7': 'Sưu tầm',
-      'te-d1': 'Giới thiệu',
-      'te-d3': 'Hình ảnh',
-      'te-d4': 'Mô hình 3D',
-      'te-d5': 'Văn nghệ & Podcast',
-      'te-d6': 'Sáng tác',
-      'te-d7': 'Sưu tầm & CLB'
-    };
-
     const bannerCrestHTML = data.bannerCrest
       ? `<div class="masthead-crest-badge"><img src="${escapeHtml(data.bannerCrest.logoSrc)}" alt="" width="28" height="27" /><span>${escapeHtml(data.bannerCrest.label)}</span></div>`
       : '';
@@ -1756,7 +1742,7 @@
               <img src="${escapeHtml(data.heroBg)}" alt="${escapeHtml(data.title)}" />
               ${bannerCrestHTML}
             </figure>
-          ` : ''}
+          ` : Reading.placeholder()}
           <div class="masthead-copy">
             <h1>${escapeHtml(data.title)}</h1>
             <p class="${data.bannerPoem ? 'masthead-sub-small' : ''}">${escapeHtml(data.subtitle)}</p>
@@ -1769,7 +1755,7 @@
         <div class="container">
           <div class="band-nav-list">
             ${data.bands.map((b) => {
-              const shortLabel = BAND_SHORT_LABELS[b.id] || b.title;
+              const shortLabel = b.navLabel || b.title;
               return `<button type="button" class="band-chip" data-scroll-to="${escapeHtml(b.id)}" title="${escapeHtml(b.title)}" aria-label="${escapeHtml(b.title)}"><span>${escapeHtml(shortLabel)}</span></button>`;
             }).join('')}
           </div>
@@ -1917,22 +1903,13 @@
         const item = band && band.items && band.items[idx];
         if (!item) return;
 
-        const validEmbed = safeUrl(item.embedUrl);
-        const playerHTML = validEmbed
-          ? `
-            <div style="position:relative;padding-top:56.25%;background:#18110C;border:1px solid var(--line-strong);border-radius:var(--radius-sm);overflow:hidden;margin-bottom:16px;">
-              <iframe src="${escapeHtml(validEmbed)}" title="${escapeHtml(item.title)}" style="position:absolute;inset:0;width:100%;height:100%;border:0;" loading="lazy" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
-            </div>
-          `
-          : `
-            <div style="background:#241810;color:#f7ead0;border:1px solid var(--bronze);border-radius:var(--radius-sm);padding:24px;text-align:center;margin-bottom:16px;">
-              <p style="font-size:0.9rem;opacity:0.92;margin-bottom:14px;">Phát trực tiếp qua kênh chính thức của dự án CHẠM (${escapeHtml(item.sourceLabel)}).</p>
-              <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-                <a href="https://www.youtube.com/@chamtphcm" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="padding:8px 16px;font-size:0.84rem;">Xem trên YouTube @chamtphcm</a>
-                <a href="https://open.spotify.com/user/31vufpgwfbngmwrcby7n62zthgkq" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light" style="padding:8px 16px;font-size:0.84rem;">Nghe trên Spotify</a>
-              </div>
-            </div>
-          `;
+        const links = window.CHAM_DATA.channels.filter(ch=>['youtube','spotify'].includes(ch.id)&&safeUrl(ch.url));
+        stopSpeech();
+        const playerHTML = (Reading.player(item.embedUrl,item.title) + recordingPlayer(item)) || `
+          <div class="media-pending">
+            <p>Chưa có đường dẫn phát riêng cho mục này.</p>
+            ${links.map(ch=>`<a class="btn btn-outline-bronze" target="_blank" rel="noopener noreferrer" href="${escapeHtml(ch.url)}">${escapeHtml(ch.name)} · ${escapeHtml(ch.handle)}</a>`).join('')}
+          </div>`;
 
         openModal(`
           <span class="card-tag">${escapeHtml(item.kind)} • ${escapeHtml(item.duration)}</span>
@@ -1956,6 +1933,7 @@
      7. MAP PAGE (Bản đồ Điểm chạm Thành phố Bác)
      ======================================================================== */
   function renderMapPage() {
+    const map = window.CHAM_DATA.site.map;
     const mapIntro = window.CHAM_DATA && window.CHAM_DATA.mapIntro;
 
     appMain.innerHTML = `
@@ -1963,17 +1941,17 @@
         <div class="container">
           <div class="breadcrumb"><a href="#home">Trang chủ</a><span>/</span><span>3D Địa Danh HCM</span></div>
           <figure class="masthead-banner-frame">
-            <img src="assets/images/banner-mo-hinh-3d.jpg" alt="Mô hình 3D – Dấu ấn di sản" />
+            <img src="${escapeHtml(map.heroBg || Cham.blank)}" alt="Mô hình 3D – Dấu ấn di sản" />
           </figure>
           <div class="masthead-copy">
-            <h1>3D Địa Danh HCM – Bản đồ Điểm chạm Thành phố Bác</h1>
-            <p>Khám phá 5 công trình biểu tượng — Đền Bến Dược, Dinh Độc Lập, UBND TP.HCM, Bến Nhà Rồng và Nhà thờ Đức Bà — qua hình ảnh, video và bản quét 3D từ những mô hình thủ công do học sinh Trường THPT Nguyễn Chí Thanh thực hiện.</p>
+            <h1>${escapeHtml(map.title)}</h1>
+            <p>${escapeHtml(map.subtitle)}</p>
           </div>
         </div>
       </section>
 
       ${mapIntro ? `
-        <section class="band-section">
+        <section class="band-section" id="map-intro">
           <div class="container">
             <div class="band-header">
               <div class="band-title-wrap">
@@ -2006,28 +1984,29 @@
             <div class="band-title-wrap">
               <span class="band-badge">3D Địa danh</span>
               <div>
-                <h2 class="band-title">Mô hình 3D Di tích Điểm chạm</h2>
-                <p class="band-subtitle">Chuyển đổi giữa các công trình lịch sử gắn liền với từng điểm chạm trên bản đồ</p>
+                <h2 class="band-title">${escapeHtml(map.modelTitle)}</h2>
+                <p class="band-subtitle">${escapeHtml(map.modelLead)}</p>
               </div>
             </div>
           </div>
-          ${render3DViewerHTML('map', ['nharong', 'nhathoducba', 'ubnd', 'denbenduoc', 'dinhdoclap'], 'nharong')}
+          ${render3DViewerHTML('map', map.models, map.defaultModel)}
         </div>
       </section>
     `;
 
-    if (window.CHAM_MAP && typeof window.CHAM_MAP.renderMapSection === 'function') {
-      window.CHAM_MAP.renderMapSection('hcmc-map-mount');
-    }
-    window.__map3DController = wire3DViewer('map', 'nharong');
+    const mount=document.getElementById('hcmc-map-mount'), version=routeVersion;
+    loadScript('js/vn-map-paths.js').then(()=>loadScript('js/map.js')).then(()=>{
+      if(version===routeVersion&&mount.isConnected)window.CHAM_MAP.renderMapSection('hcmc-map-mount',previewSelection?.item);
+    }).catch(()=>{if(mount.isConnected)mount.textContent='Chưa tải được bản đồ. Hãy tải lại trang.';});
+    wire3DViewer('map', map.defaultModel);
   }
 
   /* ========================================================================
      8. CONNECT PAGE (5 Sections + 2-Layer Reflections + 2×2 Quiz + Archival Form)
      ======================================================================== */
   function renderConnectPage() {
-    const storedReflections = storageGet('cham_reflections', null) || window.CHAM_DATA.initialReflections || [];
-    const storedSubmissions = storageGet('cham_submissions', []);
+    const storedReflections = window.CHAM_DATA.initialReflections || [];
+    const connect=window.CHAM_DATA.site.connect;
     const scrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
 
     appMain.innerHTML = `
@@ -2035,11 +2014,11 @@
         <div class="container">
           <div class="breadcrumb"><a href="#home">Trang chủ</a><span>/</span><span>Kết nối &amp; Gửi bài</span></div>
           <figure class="masthead-banner-frame">
-            <img src="assets/images/banner-ket-noi.jpg" alt="Kết nối sức mạnh tuổi trẻ" />
+            <img src="${escapeHtml(connect.heroBg||Cham.blank)}" alt="Kết nối sức mạnh tuổi trẻ" />
           </figure>
           <div class="masthead-copy">
-            <h1>Kết nối &amp; Gửi bài</h1>
-            <p>Nơi tuổi trẻ Thành phố Bác sẻ chia góc nhìn, thử sức trí tuệ và gửi gắm những sáng tạo mang dấu ấn riêng.</p>
+            <h1>${escapeHtml(connect.title)}</h1>
+            <p>${escapeHtml(connect.subtitle)}</p>
             <div class="masthead-quick-actions">
               <button type="button" class="btn btn-bronze" data-connect-jump="kn-gui-bai">Gửi bài</button>
               <button type="button" class="btn btn-outline-bronze" data-connect-jump="kn-cam-nhan">Đọc cảm nhận</button>
@@ -2050,17 +2029,17 @@
       </section>
 
       <!-- Phần 1: Giới thiệu -->
-      <section class="band-section">
+      <section class="band-section" id="kn-gioi-thieu">
         <div class="container">
           <div class="band-header">
             <div class="band-title-wrap">
               <div>
-                <h2 class="band-title">Giới thiệu chuyên mục Kết nối</h2>
-                <p class="band-subtitle">Cộng đồng học sinh THPT cùng chung tay xây dựng không gian văn hóa số</p>
+                <h2 class="band-title"></h2>
+                <p class="band-subtitle"></p>
               </div>
             </div>
           </div>
-          <p style="font-size:1.02rem;line-height:1.75;color:var(--ink-secondary);max-width:66ch;margin-bottom:28px;">Mỗi trang viết, nét vẽ, bản thu âm hay mô hình 3D bạn gửi về đều là một mảnh ghép làm dày thêm Không gian văn hóa Hồ Chí Minh của tuổi trẻ Thành phố Bác. Hãy sẻ chia cảm nghĩ, thử sức cùng các trò chơi trí tuệ và để lại dấu ấn sáng tạo của riêng mình.</p>
+          <p style="font-size:1.02rem;line-height:1.75;color:var(--ink-secondary);max-width:66ch;margin-bottom:28px;">${escapeHtml(connect.intro)}</p>
           ${renderChannelsGridHTML()}
         </div>
       </section>
@@ -2071,12 +2050,12 @@
           <div class="band-header">
             <div class="band-title-wrap">
               <div>
-                <h2 class="band-title">Thư / Cảm nhận / Chia sẻ</h2>
-                <p class="band-subtitle">Có những lời chưa cần thành một tác phẩm trọn vẹn — chỉ là một dòng dừng lại sau giờ đọc thơ Bác, một cảm nghĩ ngang qua góc phố Sài Gòn, hay một lời nhắn gửi lại cho người đi sau.</p>
+                <h2 class="band-title"></h2>
+                <p class="band-subtitle"></p>
               </div>
             </div>
           </div>
-          <div class="editorial-columns-3" id="reflections-grid" style="margin-bottom:32px;">
+          <div class="editorial-columns-3" id="reflections-grid" data-shelf="Cảm nhận" style="margin-bottom:32px;">
             ${storedReflections.map((r) => `
               <div class="editorial-entry">
                 ${r.pending ? '<span class="status-pill-pending">Chờ biên tập rà soát</span>' : ''}
@@ -2124,8 +2103,8 @@
           <div class="band-header">
             <div class="band-title-wrap">
               <div>
-                <h2 class="band-title">Trò chơi trí tuệ: Hành trình theo chân Bác</h2>
-                <p class="band-subtitle">Mỗi lượt rút ngẫu nhiên 5 câu hỏi từ ngân hàng 15 câu về Lời Bác, Thơ văn 12 và TP.HCM</p>
+                <h2 class="band-title"></h2>
+                <p class="band-subtitle"></p>
               </div>
             </div>
           </div>
@@ -2139,8 +2118,8 @@
           <div class="band-header">
             <div class="band-title-wrap">
               <div>
-                <h2 class="band-title">Gửi bài sáng tác &amp; Chia sẻ cảm nhận</h2>
-                <p class="band-subtitle">Nơi những trang viết, nét vẽ, bản thu âm hay dòng cảm nhận đầu tay của học sinh được đặt trang trọng bên cạnh dòng chảy di sản — sau khi qua lớp rà soát của Ban biên tập CHẠM.</p>
+                <h2 class="band-title"></h2>
+                <p class="band-subtitle"></p>
               </div>
             </div>
           </div>
@@ -2199,9 +2178,9 @@
                 <input class="form-control" id="sub-source" placeholder="Ghi rõ nguồn tư liệu, sách tham khảo hoặc công cụ AI đã sử dụng..." />
               </div>
               <div class="form-group">
-                <label for="sub-file">Tệp đính kèm <span class="form-opt-label">(Tùy chọn • JPG, PNG, PDF, MP3, MP4 tối đa 20MB)</span></label>
+                <label for="sub-file">Tệp đính kèm <span class="form-opt-label">(Tùy chọn • JPG, PNG, PDF, MP3, MP4 tối đa ${window.CHAM_UPLOAD_MB||20} MB)</span></label>
                 <input class="form-control form-file-input" id="sub-file" type="file" accept=".jpg,.jpeg,.png,.pdf,.mp3,.mp4" />
-                <span class="form-helper-note">Chế độ trưng bày cục bộ chỉ ghi nhận tên và dung lượng tệp trên trình duyệt này.</span>
+                <span class="form-helper-note">Tệp được gửi riêng tới Ban biên tập và chỉ xuất hiện công khai sau khi được duyệt.</span>
               </div>
               <label class="form-check-row" for="sub-consent">
                 <input type="checkbox" id="sub-consent" required />
@@ -2209,30 +2188,14 @@
               </label>
               <input type="text" id="sub-hp" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true" />
               <button type="submit" class="btn btn-bronze">Gửi tác phẩm về Ban biên tập CHẠM</button>
-              <p class="form-helper-note" style="margin:0;">Lưu ý vận hành: Dữ liệu hiện được lưu cục bộ (localStorage); khi triển khai máy chủ/Vercel sẽ nối thẳng Google Apps Script, Formspree hoặc Supabase để lưu mã tham chiếu.</p>
+              <p class="form-helper-note" style="margin:0;">Bài gửi được lưu tại máy chủ. Email liên hệ và tệp gốc chỉ dành cho Ban biên tập.</p>
               <div id="sub-feedback" role="status" aria-live="polite" class="form-feedback-msg"></div>
             </form>
 
             <div>
               <h3 style="font-family:var(--font-display);font-size:1.38rem;font-weight:500;color:var(--ink-primary);margin-bottom:14px;">Tác phẩm vừa tiếp nhận</h3>
               <div id="submitted-list">
-                ${storedSubmissions.length === 0
-                  ? '<p id="submitted-empty" style="color:var(--ink-muted);font-size:0.92rem;border-top:1px solid var(--line-strong);padding-top:14px;">Chưa có bài mới trong phiên này — những trang viết đầu tiên đang chờ được mở ra.</p>'
-                  : storedSubmissions.map((s) => `
-                    <div class="submitted-list-entry">
-                      <div class="submitted-entry-head">
-                        <strong style="font-family:var(--font-display);font-size:1.12rem;color:var(--ink-primary);">${escapeHtml(s.title)}</strong>
-                        <span class="status-pill-pending">Chờ biên tập rà soát</span>
-                      </div>
-                      <div class="submitted-entry-meta">
-                        <span>${escapeHtml(s.type)}</span>
-                        ${s.section ? `<span>· ${escapeHtml(s.section)}</span>` : ''}
-                        ${s.refCode ? `<span>· Mã: <strong>${escapeHtml(s.refCode)}</strong></span>` : ''}
-                      </div>
-                      <p style="font-size:0.9rem;color:var(--ink-secondary);margin:6px 0 4px;">${escapeHtml(s.content)}</p>
-                      <cite style="font-style:normal;font-size:0.82rem;color:var(--ink-muted);">— ${escapeHtml(s.school ? `${s.name} (${s.school})` : s.name)}</cite>
-                    </div>
-                  `).join('')}
+                <p id="submitted-empty" style="color:var(--ink-muted);font-size:0.92rem;border-top:1px solid var(--line-strong);padding-top:14px;">Chưa có bài mới trong phiên này — những trang viết đầu tiên đang chờ được mở ra.</p>
               </div>
             </div>
           </div>
@@ -2251,25 +2214,12 @@
           <div class="band-header">
             <div class="band-title-wrap">
               <div>
-                <h2 class="band-title">Hậu trường thực hiện dự án</h2>
-                <p class="band-subtitle">Hành trình kiến tạo CHẠM của thầy và trò Trường THPT Nguyễn Chí Thanh</p>
+                <h2 class="band-title"></h2>
+                <p class="band-subtitle"></p>
               </div>
             </div>
           </div>
-          <div class="editorial-columns-3">
-            <div class="editorial-entry">
-              <h3>Ý tưởng</h3>
-              <p>Nhóm học sinh nòng cốt Trường THPT Nguyễn Chí Thanh kết hợp bản sắc giấy dó – vàng đồng với công nghệ Web 3D và AI để làm mới cách tiếp cận văn hóa Hồ Chí Minh.</p>
-            </div>
-            <div class="editorial-entry">
-              <h3>Sáng tạo nội dung</h3>
-              <p>Thu âm podcast, vẽ tranh truyền thống, dựng 5 mô hình 3D di sản (Bến Nhà Rồng, Nhà thờ Đức Bà, UBND Thành phố, Đền Bến Dược, Dinh Độc Lập) và số hóa 5 tác phẩm Ngữ văn 12.</p>
-            </div>
-            <div class="editorial-entry">
-              <h3>Lan tỏa</h3>
-              <p>Mở rộng bản đồ 5 điểm chạm tại Xóm Chiếu, Tân Bình, Sài Gòn, Bến Thành, Củ Chi để học sinh toàn Thành phố cùng trải nghiệm và đóng góp.</p>
-            </div>
-          </div>
+          <div class="editorial-columns-3" data-shelf="Hậu trường"></div>
         </div>
       </section>
     `;
@@ -2282,169 +2232,27 @@
       });
     });
 
-    // Wire compact Reflection form (Layer 2)
-    const refForm = document.getElementById('reflection-form');
-    const refContent = document.getElementById('ref-content');
-    const refCounter = document.getElementById('ref-char-count');
-    if (refContent && refCounter) {
-      refContent.addEventListener('input', () => {
-        refCounter.textContent = `${refContent.value.length} / 500`;
-      });
+    for(const section of connect.sections) {
+      const el=document.getElementById(section.id);
+      if(!el)continue;
+      if(section.hidden){el.remove();continue;}
+      el.querySelector('.band-title').textContent=section.title;
+      el.querySelector('.band-subtitle').textContent=section.id==='kn-quiz' && section.subtitle===window.CHAM_SITE.connect.sections[2].subtitle
+        ? section.subtitle.replace('5 câu hỏi',Math.min(5,window.CHAM_DATA.quizQuestions.length)+' câu hỏi').replace('15 câu',window.CHAM_DATA.quizQuestions.length+' câu')
+        : section.subtitle;
     }
-    if (refForm) {
-      refForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const hp = document.getElementById('ref-hp');
-        if (hp && hp.value.trim()) return;
-        const name = (document.getElementById('ref-name').value || '').trim() || 'Bạn đọc ẩn danh';
-        const school = (document.getElementById('ref-school').value || '').trim();
-        const text = (document.getElementById('ref-content').value || '').trim();
-        const feedback = document.getElementById('ref-feedback');
-        if (!text) {
-          if (feedback) {
-            feedback.className = 'form-feedback-msg is-error';
-            feedback.textContent = 'Vui lòng nhập dòng cảm nhận của bạn trước khi gửi.';
-          }
-          if (refContent) refContent.focus();
-          return;
-        }
-        const author = school ? `${name}, ${school}` : name;
-        const refObj = { author, date: 'Vừa gửi', text, pending: true };
-        const refs = storageGet('cham_reflections', null) || [...(window.CHAM_DATA.initialReflections || [])];
-        refs.unshift(refObj);
-        storageSet('cham_reflections', refs);
-
-        const reflectionsGrid = document.getElementById('reflections-grid');
-        if (reflectionsGrid) {
-          const refCard = document.createElement('div');
-          refCard.className = 'editorial-entry';
-          refCard.innerHTML = `
-            <span class="status-pill-pending">Chờ biên tập rà soát</span>
-            <p style="font-family:var(--font-display);font-style:italic;font-size:1.08rem;line-height:1.62;color:var(--ink-primary);margin-bottom:10px;">“${escapeHtml(refObj.text)}”</p>
-            <div style="font-size:0.84rem;color:var(--ink-muted);"><strong style="color:var(--vermilion);font-weight:600;">${escapeHtml(refObj.author)}</strong> · ${escapeHtml(refObj.date)}</div>
-          `;
-          reflectionsGrid.prepend(refCard);
-        }
-
-        if (feedback) {
-          feedback.className = 'form-feedback-msg is-success';
-          feedback.innerHTML = `${icon('check', 15)}<span>Cảm ơn bạn đã để lại tiếng nói riêng. Dòng cảm nhận của bạn đã được chuyển tới Ban biên tập CHẠM và sẽ sớm xuất hiện trên trang sau khi rà soát.</span>`;
-        }
-        showToast('Đã tiếp nhận cảm nhận (chờ rà soát)');
-        refForm.reset();
-        if (refCounter) refCounter.textContent = '0 / 500';
-      });
-    }
-
+    const behind=document.querySelector('#kn-hau-truong .editorial-columns-3');
+    if(behind)behind.innerHTML=connect.behind.map(row=>'<div class="editorial-entry"><h3>'+escapeHtml(row.title)+'</h3><p>'+escapeHtml(row.desc)+'</p></div>').join('');
+    appMain.querySelectorAll('[data-connect-jump]').forEach(btn=>{if(!document.getElementById(btn.dataset.connectJump))btn.hidden=true;});
     mountQuiz();
-
-    // Dynamic source requirement when AI Art / Poster selected
-    const subTypeEl = document.getElementById('sub-type');
-    const subSourceReq = document.getElementById('sub-source-req');
-    if (subTypeEl && subSourceReq) {
-      subTypeEl.addEventListener('change', () => {
-        const isArt = subTypeEl.value.includes('AI');
-        subSourceReq.textContent = isArt
-          ? '(Bắt buộc đối với tranh vẽ / đồ họa AI)'
-          : '(Khuyến khích; bắt buộc với tranh AI & tư liệu sưu tầm)';
-      });
-    }
-
-    const form = document.getElementById('submit-work-form');
-    if (form) {
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const hp = document.getElementById('sub-hp');
-        if (hp && hp.value.trim()) return;
-        const feedback = document.getElementById('sub-feedback');
-        const name = document.getElementById('sub-name').value.trim();
-        const school = document.getElementById('sub-school').value.trim();
-        const email = document.getElementById('sub-email').value.trim();
-        const section = document.getElementById('sub-section').value;
-        const type = document.getElementById('sub-type').value;
-        const title = document.getElementById('sub-title').value.trim();
-        const content = document.getElementById('sub-content').value.trim();
-        const source = document.getElementById('sub-source').value.trim();
-        const fileInput = document.getElementById('sub-file');
-        const consent = document.getElementById('sub-consent').checked;
-
-        const showErr = (msg) => {
-          if (feedback) {
-            feedback.className = 'form-feedback-msg is-error';
-            feedback.textContent = msg;
-          }
-        };
-
-        if (!name || !school || !email || !title || !content) {
-          showErr('Vui lòng điền đầy đủ các trường bắt buộc (có dấu *).');
-          return;
-        }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          showErr('Vui lòng nhập địa chỉ email liên hệ hợp lệ.');
-          return;
-        }
-        if (type.includes('AI') && !source) {
-          showErr('Vui lòng ghi rõ nguồn trích dẫn hoặc công cụ AI đã sử dụng.');
-          return;
-        }
-        let fileMeta = '';
-        if (fileInput && fileInput.files && fileInput.files[0]) {
-          const f = fileInput.files[0];
-          if (f.size > 20 * 1024 * 1024) {
-            showErr('Tệp đính kèm vượt quá giới hạn 20MB. Vui lòng gửi qua liên kết Google Drive / YouTube.');
-            return;
-          }
-          fileMeta = `${f.name} (${(f.size / (1024 * 1024)).toFixed(2)} MB)`;
-        }
-        if (!consent) {
-          showErr('Vui lòng xác nhận bản quyền và quy tắc cộng đồng CHẠM trước khi gửi.');
-          return;
-        }
-
-        const refCode = `CHAM-2027-${String(Math.floor(1000 + Math.random() * 9000))}`;
-        const item = { name, school, section, type, title, content, source, fileMeta, refCode };
-        const list = storageGet('cham_submissions', []);
-        list.unshift(item);
-        storageSet('cham_submissions', list);
-
-        const submittedList = document.getElementById('submitted-list');
-        if (submittedList) {
-          const emptyMsg = document.getElementById('submitted-empty');
-          if (emptyMsg) emptyMsg.remove();
-          const newItem = document.createElement('div');
-          newItem.className = 'submitted-list-entry';
-          newItem.innerHTML = `
-            <div class="submitted-entry-head">
-              <strong style="font-family:var(--font-display);font-size:1.12rem;color:var(--ink-primary);">${escapeHtml(title)}</strong>
-              <span class="status-pill-pending">Chờ biên tập rà soát</span>
-            </div>
-            <div class="submitted-entry-meta">
-              <span>${escapeHtml(type)}</span>
-              <span>· ${escapeHtml(section)}</span>
-              <span>· Mã: <strong>${escapeHtml(refCode)}</strong></span>
-            </div>
-            <p style="font-size:0.9rem;color:var(--ink-secondary);margin:6px 0 4px;">${escapeHtml(content)}</p>
-            <cite style="font-style:normal;font-size:0.82rem;color:var(--ink-muted);">— ${escapeHtml(name)} (${escapeHtml(school)})</cite>
-          `;
-          submittedList.prepend(newItem);
-        }
-
-        if (feedback) {
-          feedback.className = 'form-feedback-msg is-success';
-          feedback.innerHTML = `${icon('check', 15)}<span>Tác phẩm đã được chuyển về Ban biên tập CHẠM để rà soát trước khi lên kệ. Mã tham chiếu: <strong>${escapeHtml(refCode)}</strong>${fileMeta ? ` • Tệp: ${escapeHtml(fileMeta)}` : ''}.</span>`;
-        }
-        showToast(`Đã tiếp nhận • Mã ${refCode}`);
-        form.reset();
-        if (subSourceReq) subSourceReq.textContent = '(Khuyến khích; bắt buộc với tranh AI & tư liệu sưu tầm)';
-      });
-    }
+    window.wireSubmissions(isPreview);
   }
 
   function mountQuiz() {
     const mount = document.getElementById('quiz-mount');
     if (!mount) return;
     const pool = (window.CHAM_DATA && window.CHAM_DATA.quizQuestions) || [];
-    if (!pool.length) return;
+    if (!pool.length) {mount.innerHTML='<p>Chưa có câu hỏi được đăng.</p>';return;}
 
     function pickRound(src, count) {
       const copy = [...src];
@@ -2455,7 +2263,8 @@
       return copy.slice(0, Math.min(count, copy.length));
     }
 
-    let qs = pickRound(pool, 5);
+    const selectedQuestion=previewSelection?.path?.startsWith('quizQuestions.') && pool[previewSelection.index];
+    let qs = selectedQuestion ? [selectedQuestion,...pool.filter(q=>q!==selectedQuestion).slice(0,4)] : pickRound(pool, 5);
     let idx = 0;
     let score = 0;
     let selected = -1;
@@ -2464,7 +2273,7 @@
 
     function renderSegments(doneCount) {
       return `
-        <div class="quiz-segments" role="progressbar" aria-valuemin="0" aria-valuemax="${qs.length}" aria-valuenow="${doneCount}">
+        <div class="quiz-segments" role="progressbar" aria-label="Tiến độ trả lời câu hỏi" aria-valuemin="0" aria-valuemax="${qs.length}" aria-valuenow="${doneCount}">
           ${qs.map((_, sIdx) => `<span class="${sIdx < doneCount ? 'is-done' : (sIdx === doneCount ? 'is-current' : '')}"></span>`).join('')}
         </div>
       `;
@@ -2473,7 +2282,7 @@
     function getTierMessage(s, total) {
       const ratio = s / Math.max(1, total);
       if (ratio === 1) return { title: 'Xuất sắc – Bạn rất am hiểu di sản!', desc: 'Mỗi câu trả lời chính xác là một lần bạn chạm thật sâu vào lịch sử, văn chương và Thành phố mang tên Bác.' };
-      if (ratio >= 0.8) return { title: 'Rất đáng tự hào!', desc: 'Nền tảng hiểu biết của bạn rất vững chắc — thử thêm một bộ câu hỏi mới để khám phá trọn ngân hàng 15 câu.' };
+      if (ratio >= 0.8) return { title: 'Rất đáng tự hào!', desc: 'Nền tảng hiểu biết của bạn rất vững chắc — thử thêm một bộ câu hỏi mới để khám phá trọn ngân hàng '+pool.length+' câu.' };
       if (ratio >= 0.6) return { title: 'Hành trình đang mở ra đầy hứa hẹn', desc: 'Bạn đã nắm được nhiều mốc chính; ghé lại Lời Bác sáng đời ta và 3D Địa Danh HCM để khám phá thêm chi tiết thú vị.' };
       return { title: 'Một lời mời gọi khám phá', desc: 'Hãy dạo một vòng qua các chuyên mục của CHẠM rồi quay lại thử sức với bộ câu hỏi mới nhé!' };
     }
@@ -2508,8 +2317,9 @@
         }
         const toConnectBtn = document.getElementById('quiz-to-connect');
         if (toConnectBtn) {
+          toConnectBtn.hidden=!document.getElementById('kn-cam-nhan')&&!document.getElementById('kn-gui-bai');
           toConnectBtn.addEventListener('click', () => {
-            const target = document.getElementById('kn-cam-nhan');
+            const target = document.getElementById('kn-cam-nhan') || document.getElementById('kn-gui-bai');
             if (target) target.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
           });
         }
@@ -2796,7 +2606,7 @@
       <div class="book-modal-layout">
         <div class="book-modal-cover-col">
           <div class="book-modal-cover">
-            <img src="${escapeHtml(book.imgSrc || '')}" alt="Bìa sách ${escapeHtml(book.title)}" />
+            <img src="${escapeHtml(book.imgSrc || Cham.blank)}" alt="Bìa sách ${escapeHtml(book.title)}" />
           </div>
           ${book.sourceCredit ? `<p class="book-modal-credit">${escapeHtml(book.sourceCredit)}</p>` : ''}
         </div>
@@ -2808,6 +2618,7 @@
           ${highlightsHTML}
           ${excerptHTML}
           <div class="book-modal-actions">
+            ${safeUrl(book.url)?`<a class="btn btn-outline-bronze" href="${escapeHtml(book.url)}" target="_blank" rel="noopener noreferrer">Mở tài liệu</a>`:''}
             <button type="button" class="btn btn-bronze" id="book-modal-speak-btn" aria-pressed="false">${icon('volume', 15)}<span>Nghe đọc</span></button>
           </div>
         </div>
@@ -2816,7 +2627,7 @@
 
     const speakBtn = document.getElementById('book-modal-speak-btn');
     if (speakBtn) {
-      speakBtn.addEventListener('click', () => toggleSpeak(narrationText, speakBtn));
+      speakBtn.addEventListener('click', () => toggleSpeak(narrationText, speakBtn, book.audioSrc));
     }
   }
 
@@ -2838,7 +2649,21 @@
     }
   }
 
+  let currentReading=null;
+  function recordingPlayer(item) {
+    return item.audioSrc ? `<audio class="recording-player" controls preload="none" aria-label="Nghe bản thu" src="${escapeHtml(item.audioSrc)}"></audio>` : '';
+  }
+  document.addEventListener('play',e=>{
+    if(e.target instanceof HTMLAudioElement) {
+      stopSpeech();
+      document.querySelectorAll('audio').forEach(a=>{if(a!==e.target)a.pause();});
+    }
+  },true);
   function stopSpeech() {
+    const old=currentReading;
+    currentReading=null;
+    if(old instanceof HTMLAudioElement)old.pause();
+    document.querySelectorAll('audio').forEach(a=>a.pause());
     stopAutoReadQuotes();
     clearSpeakingHighlight();
     if ('speechSynthesis' in window) {
@@ -2852,11 +2677,34 @@
     }
   }
 
-  function startAutoReadQuotes(items, btn) {
-    if (!('speechSynthesis' in window)) {
-      showToast('Trình duyệt chưa hỗ trợ đọc văn bản');
+  function readOut(text, src, onEnd) {
+    if(src) {
+      const audio=currentReading=new Audio(src);
+      audio.onended=()=>{if(currentReading===audio)onEnd();};
+      const fallback=()=>{
+        if(currentReading!==audio)return;
+        currentReading=null;
+        showToast('Không mở được bản thu. Đang thử giọng đọc trên thiết bị.');
+        readOut(text,'',onEnd);
+      };
+      audio.onerror=fallback;
+      audio.play().catch(fallback);
       return;
     }
+    if (!('speechSynthesis' in window)) {
+      showToast('Trình duyệt chưa hỗ trợ đọc văn bản');
+      return stopSpeech();
+    }
+    const utter=currentReading=new SpeechSynthesisUtterance(text);
+    utter.lang='vi-VN';
+    const voice=pickVietnameseVoice();
+    if(voice)utter.voice=voice;
+    utter.rate=0.95;
+    utter.onend=()=>{if(currentReading===utter)onEnd();};
+    utter.onerror=()=>{if(currentReading===utter){showToast('Thiết bị chưa có giọng đọc phù hợp.');stopSpeech();}};
+    window.speechSynthesis.speak(utter);
+  }
+  function startAutoReadQuotes(items, btn) {
     if (!items || !items.length) {
       showToast('Không có lời dạy nào để đọc');
       return;
@@ -2885,30 +2733,17 @@
       activeSpeakingItem = item;
       item.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
 
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'vi-VN';
-      const voice = pickVietnameseVoice();
-      if (voice) utter.voice = voice;
-      utter.rate = 0.94;
-      utter.onend = () => {
+      readOut(text,item.dataset.audio,()=>{
         if (autoReadState !== state) return;
         state.index += 1;
         setTimeout(speakNext, 260);
-      };
-      utter.onerror = () => {
-        if (autoReadState === state) stopSpeech();
-      };
-      window.speechSynthesis.speak(utter);
+      });
     };
 
     speakNext();
   }
 
-  function toggleSpeak(text, btn) {
-    if (!('speechSynthesis' in window)) {
-      showToast('Trình duyệt chưa hỗ trợ đọc văn bản');
-      return;
-    }
+  function toggleSpeak(text, btn, src) {
     if (activeSpeakBtn === btn) {
       stopLogoVoice();
       stopSpeech();
@@ -2916,18 +2751,11 @@
     }
     stopLogoVoice();
     stopSpeech();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'vi-VN';
-    const voice = pickVietnameseVoice();
-    if (voice) utter.voice = voice;
-    utter.rate = 0.95;
-    utter.onend = () => stopSpeech();
-    utter.onerror = () => stopSpeech();
     activeSpeakBtn = btn;
     btn.classList.add('active');
     btn.setAttribute('aria-pressed', 'true');
     setButtonIconLabel(btn, 'pause', 'Dừng đọc', 13);
-    window.speechSynthesis.speak(utter);
+    readOut(text,src,stopSpeech);
   }
 
   function getBookmarks() {
@@ -3046,7 +2874,7 @@
       speakBtn.className = 'mini-action-btn';
       speakBtn.setAttribute('aria-pressed', 'false');
       setButtonIconLabel(speakBtn, 'volume', 'Nghe đọc', 13);
-      speakBtn.addEventListener('click', () => toggleSpeak(`${text} ${source}`, speakBtn));
+      speakBtn.addEventListener('click', () => toggleSpeak(`${text} ${source}`, speakBtn, item.dataset.audio));
 
       const bmBtn = document.createElement('button');
       bmBtn.type = 'button';
@@ -3073,8 +2901,7 @@
     appMain.querySelectorAll('.poem-box').forEach((box) => {
       const titleEl = box.querySelector('h3, h4');
       const title = titleEl ? titleEl.textContent.trim() : 'Thi phẩm';
-      const stanzaEl = box.querySelector('.poem-stanza') || box.querySelector('.han-nom-grid');
-      const text = stanzaEl ? stanzaEl.textContent.replace(/\s+/g, ' ').trim() : box.textContent.trim();
+      const text = [...box.querySelectorAll('.poem-stanza')].map(el=>el.textContent.trim()).join('\n\n');
       const id = `p:${title}`;
       const isSaved = saved.some((b) => b.id === id);
 
@@ -3097,7 +2924,7 @@
       speakBtn.className = 'mini-action-btn';
       speakBtn.setAttribute('aria-pressed', 'false');
       setButtonIconLabel(speakBtn, 'volume', 'Nghe đọc', 13);
-      speakBtn.addEventListener('click', () => toggleSpeak(`${title}. ${text}`, speakBtn));
+      speakBtn.addEventListener('click', () => toggleSpeak(`${title}. ${text}`, speakBtn, box.dataset.audio));
 
       const bmBtn = document.createElement('button');
       bmBtn.type = 'button';
@@ -3155,8 +2982,8 @@
       });
     }
 
-    const meta3D = (window.CHAM_3D && window.CHAM_3D.MODEL_META) || {};
-    ['nharong', 'nhathoducba', 'ubnd', 'denbenduoc', 'dinhdoclap'].forEach((modelKey) => {
+    const meta3D = window.CHAM_DATA.site.modelMeta;
+    data.site.home.models.forEach((modelKey) => {
       const m = meta3D[modelKey];
       if (!m) return;
       push({
@@ -3282,9 +3109,10 @@
             push({
               hash,
               bandId: b.id,
+              itemId: ['creative','collection'].includes(b.type)?it.id:null,
               meta: `${label} • ${it.tag || it.kind || it.category || ''}`,
               title: it.title,
-              snippet: it.desc || it.body || ''
+              snippet: [it.desc,it.body].filter(Boolean).join(' ')
             })
           );
         }
@@ -3399,9 +3227,6 @@
             }
             const tabBtn = document.querySelector(`#home-3d-tabs .viewer-tab-btn[data-model="${picked.modelKey}"]`);
             if (tabBtn) tabBtn.click();
-            const meta = window.CHAM_3D && window.CHAM_3D.MODEL_META && window.CHAM_3D.MODEL_META[picked.modelKey];
-            const infoEl = document.getElementById('home-3d-info-text');
-            if (meta && infoEl) infoEl.textContent = `${meta.name} — ${meta.desc}`;
           };
           if ((window.location.hash || '#home') !== '#home') {
             window.location.hash = '#home';
@@ -3411,10 +3236,10 @@
           }
           return;
         }
-        const targetHash = `#${picked.hash}`;
+        const targetHash = `#${picked.hash}${picked.bandId?'/'+picked.bandId:''}${picked.itemId?'/'+picked.itemId:''}`;
         const alreadyOnPage = (window.location.hash || '#home') === targetHash;
         window.location.hash = targetHash;
-        if (picked.bandId) {
+        if (picked.bandId && !picked.itemId) {
           setTimeout(() => {
             const target = document.getElementById(picked.bandId);
             if (target) {
@@ -3518,7 +3343,10 @@
               c.classList.toggle('active', active);
               c.setAttribute('aria-current', active ? 'true' : 'false');
               if (active) {
-                c.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', inline: 'nearest', block: 'nearest' });
+                const list=c.parentElement;
+                const rect=c.getBoundingClientRect(), bounds=list.getBoundingClientRect();
+                const delta=Math.min(0,rect.left-bounds.left)||Math.max(0,rect.right-bounds.right);
+                if(delta)list.scrollBy({left:delta,behavior:isPreview||prefersReducedMotion()?'instant':'smooth'});
               }
             });
           }
@@ -3531,7 +3359,7 @@
 
   function initScrollReveal() {
     cleanupScrollReveal();
-    const reduced = prefersReducedMotion();
+    const reduced = isPreview || prefersReducedMotion();
     const siteFooter = document.querySelector('.site-footer');
 
     // Auto-annotate BOTH large blocks and small elements across #app-main & footer
@@ -3811,8 +3639,13 @@
     });
   }
 
-  function route() {
-    const hash = (window.location.hash || '#home').replace('#', '') || 'home';
+  function route(request) {
+    const target=typeof request==='string'?request:(location.hash||'#home').slice(1);
+    const [hash='home',bandId,itemId]=target.split('/');
+    routeVersion++;
+    shelfCleanup?.();
+    lazyObservers.forEach(o=>o.disconnect());lazyObservers=[];
+    Reading.syncChrome(window.CHAM_DATA);
     syncNavState(hash);
     closeMobileDrawer(false);
     closeReaderPopover();
@@ -3832,13 +3665,18 @@
       window.scrollTo(0, 0);
     }
 
-    if (!prefersReducedMotion()) {
+    if (!isPreview && !prefersReducedMotion()) {
       appMain.classList.remove('page-enter');
       void appMain.offsetWidth;
       appMain.classList.add('page-enter');
     }
 
-    if (hash === 'loi-bac') renderUnifiedBandPage('loiBac', 'lb');
+    if(isPreview&&hash==='studio') {
+      appMain.innerHTML='<div class="model-stage">'+render3DViewerHTML('studio',[bandId],bandId)+'</div>';
+      wire3DViewer('studio',bandId);
+    }
+    else if(itemId) Reading.article(appMain,hash,bandId,itemId,copyText,toggleSpeak);
+    else if (hash === 'loi-bac') renderUnifiedBandPage('loiBac', 'lb');
     else if (hash === 'hoc-tho-van') renderUnifiedBandPage('hocThoVan', 'hv');
     else if (hash === 'tu-hao-tphcm') renderUnifiedBandPage('tuHaoTphcm', 'th');
     else if (hash === 'khong-gian-truong-em') renderUnifiedBandPage('khongGianTruongEm', 'te');
@@ -3846,12 +3684,54 @@
     else if (hash === 'ket-noi') renderConnectPage();
     else renderHome();
 
+    shelfCleanup=Reading.shelves(appMain,icon,isPreview);
     initScrollReveal();
     initCopyQuoteButtons();
     initBandScrollSpy();
     refreshDocHeight();
     updateGlobalScrollUI();
+    if(bandId&&!itemId)document.getElementById(bandId)?.scrollIntoView({block:'start',behavior:'instant'});
   }
+
+  window.addEventListener('message',event=>{
+    if(!isPreview||event.source!==parent||event.origin!==location.origin||event.data?.type!=='cham-preview')return;
+    const message=previewSelection=event.data;
+    window.CHAM_DATA=message.data;searchIndex=null;
+    document.body.classList.toggle('studio-preview',message.key==='studio');
+    if(message.key==='studio') {
+      const tab=document.querySelector('#studio-3d-tabs button');
+      if(tab) {
+        tab.dataset.model=message.anchor;
+        tab.textContent=message.data.site.modelMeta[message.anchor].name;
+        tab.click();
+      } else route('studio/'+message.anchor);
+      return;
+    }
+    const oldScroll=scrollY, oldTarget=window.previewTarget;
+    const target=message.hash+'/'+(message.anchor||'');
+    const section=window.CHAM_DATA[message.key];
+    const band=section?.bands?.find(b=>b.id===message.anchor);
+    const article=message.item&&['creative','collection'].includes(band?.type);
+    const fullTarget=article?target+'/'+message.item:target;
+    route(fullTarget);
+    const selection=[fullTarget,message.tab,message.path].join(':');
+    window.previewTarget=selection;
+    const anchor=document.getElementById(message.anchor);
+    const shelf=anchor?.querySelector('[data-shelf]');
+    const card=/\.(items|books)\.\d+$|^(initialReflections|site\.connect\.behind)\.\d+$/.test(message.path)
+      ? shelf?.children[message.index] : null;
+    if(card)card.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+    const groupIndex=message.path.match(/\.quoteGroups\.(\d+)/)?.[1];
+    const block=groupIndex==null?anchor:anchor?.querySelectorAll('.quote-group-block')[Number(groupIndex)];
+    if(/\.quotes\.\d+$/.test(message.path)) {
+      const selected=block?.querySelectorAll('.quote-item')[message.index];
+      selected?.classList.add('is-speaking');
+      selected?.scrollIntoView({block:'center',behavior:'instant'});
+    } else if(groupIndex!=null)block?.scrollIntoView({block:'start',behavior:'instant'});
+    if(oldTarget===selection)window.scrollTo({top:oldScroll,behavior:'instant'});
+    else if(message.key==='home'&&message.tab===2)document.querySelector('.welcome-greeting')?.scrollIntoView({block:'center',behavior:'instant'});
+    if(message.key==='home'&&message.tab===1)openLogoStoryModal();
+  });
 
   window.addEventListener('hashchange', route);
   window.addEventListener('DOMContentLoaded', route);

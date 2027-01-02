@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">
+  <defs><pattern id="lines" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M-2 2L2 -2M0 12L12 0M10 14L14 10" fill="none" stroke="#d6cebf" stroke-width="1"/></pattern></defs>
+  <rect width="400" height="240" fill="#f6f2e9"/><rect width="400" height="240" fill="url(#lines)"/>
+  <g stroke="#86775e" stroke-width="3" stroke-linejoin="round" fill="#f6f2e9" transform="translate(170 96)">
+    <rect width="60" height="48" rx="6"/><circle cx="17" cy="14" r="5"/><path fill="none" d="M1 40l16-15 10 10 15-18 17 18"/>
+  </g>
+</svg>

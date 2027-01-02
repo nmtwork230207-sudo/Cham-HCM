@@ -1,0 +1,57 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {randomBytes,createHash} from 'node:crypto';
+import {builtIn} from '../server/oauth.mjs';
+
+
+test('ChatGPT consent, client restrictions, PKCE, code replay, refresh rotation, denial and revocation',async t=>{
+  const db=new Map();
+  const storage={async create(type,id,value){if(db.has(type+id))throw Error();db.set(type+id,value);},async read(type,id){return db.get(type+id);}};
+  const origin='https://chamhcm.vercel.app';
+  const oauth=builtIn({PUBLIC_URL:origin,SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_fake',CHAM_OAUTH_KEY:randomBytes(32).toString('base64url')},storage);
+  const server=oauth.app.listen(0,'127.0.0.1');
+  await once(server,'listening');t.after(()=>server.close());
+  const base='http://127.0.0.1:'+server.address().port;
+  const redirect_uri='https://chatgpt.com/connector_platform_oauth_redirect';
+  const resource=origin+'/mcp';
+  const register=uri=>fetch(base+'/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_name:'ChatGPT',redirect_uris:[uri],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token']})});
+  assert.equal((await register('https://invalid.example')).status,400);
+  const {client_id}=await (await register(redirect_uri)).json();
+  assert.ok(client_id);
+  const verifier=randomBytes(40).toString('base64url');
+  const code_challenge=createHash('sha256').update(verifier).digest('base64url');
+  const params=new URLSearchParams({response_type:'code',client_id,redirect_uri,scope:'cham:connect',code_challenge_method:'S256',code_challenge,state:'example-state',resource});
+  const start=async()=>{
+    const r=await fetch(base+'/authorize?'+params,{redirect:'manual'});
+    assert.equal(r.status,200);
+    assert.equal(r.headers.get('referrer-policy'),'strict-origin');
+    const cookie=r.headers.get('set-cookie').split(';')[0],id=(await r.text()).match(/<code>(\w+)<\/code>/)[1];
+    return {id,confirm:(action='continue',source=origin)=>fetch(base+'/confirm',{method:'POST',headers:{origin:source,cookie},body:new URLSearchParams({id,action}),redirect:'manual'})};
+  };
+  const denied=await start();
+  assert.equal(new URL((await denied.confirm('deny')).headers.get('location')).searchParams.get('error'),'access_denied');
+  const {id,confirm}=await start();
+  assert.equal((await confirm('continue','https://invalid.example')).status,403);
+  assert.equal((await confirm('continue','null')).status,403);
+  assert.equal((await confirm()).status,200);
+  await storage.create('decision',id,{approved:true,until:Date.now()+60000});
+  const callback=new URL((await confirm()).headers.get('location'));
+  assert.equal(callback.searchParams.get('state'),'example-state');
+  assert.equal(callback.searchParams.get('iss'),origin+'/');
+  const code=callback.searchParams.get('code');
+  const post=body=>fetch(base+'/token',{method:'POST',body:new URLSearchParams({client_id,resource,...body})});
+  const auth={grant_type:'authorization_code',code,redirect_uri,code_verifier:verifier};
+  assert.equal((await post({...auth,code_verifier:'a'.repeat(50)})).status,400);
+  const tokens=await (await post(auth)).json();
+  assert.ok(tokens.access_token,JSON.stringify(tokens.error));
+  assert.equal((await post(auth)).status,400);
+  assert.ok(await oauth.authorized('Bearer '+tokens.access_token));
+  const refresh={grant_type:'refresh_token',refresh_token:tokens.refresh_token};
+  const next=await (await post(refresh)).json();
+  assert.ok(next.access_token);
+  assert.equal((await post(refresh)).status,400);
+  await storage.create('revoked',id,{at:Date.now()});
+  assert.equal(await oauth.authorized('Bearer '+next.access_token),false);
+  assert.equal((await post({...refresh,refresh_token:next.refresh_token})).status,400);
+});

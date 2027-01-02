@@ -1,0 +1,15 @@
+node_modules/
+CHAM-MCP.json
+.vercel/
+.deploy/
+dist/
+.env
+.env.*
+!.env.example
+.cham/
+.taste-skill/
+playwright-report/
+test-results/
+*.sqlite*
+*.log
+.DS_Store

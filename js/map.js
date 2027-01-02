@@ -114,8 +114,8 @@ window.CHAM_MAP = (function () {
   const ICON_3D = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><path d="M3 7l9 5 9-5"/><path d="M12 22V12"/></svg>`;
 
   function getModelLabel(modelKey) {
-    const meta = window.CHAM_3D && window.CHAM_3D.MODEL_META && window.CHAM_3D.MODEL_META[modelKey];
-    return meta ? meta.name : modelKey;
+    const meta = window.CHAM_DATA && window.CHAM_DATA.site && window.CHAM_DATA.site.modelMeta;
+    return (meta && meta[modelKey] && meta[modelKey].name) || modelKey || 'Mô hình 3D';
   }
 
   function renderMergerStripHTML() {
@@ -234,19 +234,19 @@ window.CHAM_MAP = (function () {
     // Secondary subtle dot for Địa đạo Củ Chi (Xã An Nhơn Tây)
     const isCuChiActive = activeId === 'cu-chi';
     const tl = cfg.tunnelLabel;
-    const tunnelMarker = `
+    const tunnelMarker = cuChi ? `
       <g class="map-pin-sub" aria-hidden="true">
         <line x1="${tunnel.x}" y1="${tunnel.y}" x2="${tl.lx + (tl.anchor === 'end' ? 0.8 : -0.8)}" y2="${tl.ly - 0.2}" class="map-callout-line" style="stroke-dasharray:1.2 1;opacity:${isCuChiActive ? 0.9 : 0.55};" />
         <rect x="${tunnel.x - cfg.dotR * 0.65}" y="${tunnel.y - cfg.dotR * 0.65}" width="${cfg.dotR * 1.3}" height="${cfg.dotR * 1.3}" transform="rotate(45 ${tunnel.x} ${tunnel.y})" fill="${isCuChiActive ? '#9A2B22' : '#8A5F1F'}" stroke="#FBF8F1" stroke-width="${mode === 'hcmc' ? 0.25 : 0.12}" />
         <text x="${tl.lx}" y="${tl.ly}" text-anchor="${tl.anchor}" font-size="${cfg.subFontSize}" class="vn-neighbor-label" style="stroke-width:${cfg.haloW * 0.75}px;font-weight:${isCuChiActive ? 600 : 500};">${escapeHtml(tl.text)}</text>
       </g>
-    `;
+    ` : '';
 
     // Leader lines underneath dots/labels so dots always sit crisp on top
     const leaders = points.map((p) => {
       const c = p.svgCoords;
-      const spec = cfg.items[p.id];
-      if (!c || !spec) return '';
+      if (!c) return '';
+      const spec = cfg.items[p.id] || fallbackCallout(p, points.indexOf(p), cfg, mode);
       const isActive = p.id === activeId;
       const endX = spec.anchor === 'end' ? spec.lx + spec.padX * 0.55 : spec.lx - spec.padX * 0.55;
       return `<line x1="${c.x}" y1="${c.y}" x2="${endX}" y2="${spec.ly - cfg.fontSize * 0.28}" class="map-callout-line" style="opacity:${isActive ? 0.95 : 0.58};stroke:${isActive ? '#9A2B22' : ''};" />`;
@@ -257,8 +257,8 @@ window.CHAM_MAP = (function () {
 
     const pinGroups = orderedPoints.map((p) => {
       const c = p.svgCoords;
-      const spec = cfg.items[p.id];
-      if (!c || !spec) return '';
+      if (!c) return '';
+      const spec = cfg.items[p.id] || fallbackCallout(p, points.indexOf(p), cfg, mode);
       const isActive = p.id === activeId;
       const safeName = escapeHtml(p.name);
       const boxX = spec.anchor === 'end' ? spec.lx - spec.boxW : spec.lx;
@@ -288,15 +288,29 @@ window.CHAM_MAP = (function () {
     return contextLabels + tunnelMarker + leaders + pinGroups;
   }
 
-  function renderMapSection(mountId) {
+  function fallbackCallout(point, index, cfg, mode) {
+    const c = point.svgCoords;
+    const view = mode === 'focus' ? { left: 526, right: 572, top: 794, bottom: 832 } : { left: 510, right: 622, top: 764, bottom: 860 };
+    const boxW = mode === 'focus' ? 7.5 : 13;
+    const boxH = mode === 'focus' ? 1.9 : 3.6;
+    const anchor = c.x < (view.left + view.right) / 2 ? 'start' : 'end';
+    const lx = Math.max(view.left + boxW, Math.min(view.right - boxW, c.x + (anchor === 'start' ? 5 : -5)));
+    const ly = Math.max(view.top + 3, Math.min(view.bottom - 2, c.y + 5 + (index % 3) * 2));
+    return { lx, ly, anchor, padX: mode === 'focus' ? 0.5 : 1.2, boxW, boxH };
+  }
+
+  function renderMapSection(mountId, selectedId) {
     const root = document.getElementById(mountId);
     if (!root) return;
 
     const points = (window.CHAM_DATA && window.CHAM_DATA.touchpoints) || [];
     const geo = window.CHAM_VN_PATHS;
-    if (!points.length) return;
+    if (!points.length) {
+      root.innerHTML = '<p class="map-empty-state" role="status">Chưa có điểm chạm để hiển thị.</p>';
+      return;
+    }
 
-    let activeId = points[0].id;
+    let activeId = points.find(p=>p.id===selectedId)?.id || points[0].id;
     let activeMode = 'hcmc';
     let activeTpTab = 'info'; // 'info' | 'model3d' | 'video'
     const reducedMotion = Boolean(
@@ -353,25 +367,16 @@ window.CHAM_MAP = (function () {
         behavior: reducedMotion ? 'auto' : 'smooth',
         block: 'center'
       });
-      if (window.__map3DController && typeof window.__map3DController.switchModel === 'function') {
-        window.__map3DController.switchModel(modelKey);
-        document.querySelectorAll('#map-3d-tabs .viewer-tab-btn').forEach((b) => {
-          const match = b.getAttribute('data-model') === modelKey;
-          b.classList.toggle('active', match);
-          b.setAttribute('aria-pressed', match ? 'true' : 'false');
-        });
-        const meta = window.CHAM_3D && window.CHAM_3D.MODEL_META && window.CHAM_3D.MODEL_META[modelKey];
-        const infoEl = document.getElementById('map-3d-info-text');
-        if (meta && infoEl) infoEl.textContent = `${meta.name} — ${meta.desc}`;
-      }
+      document.getElementById('map-3d-tabs')?.dispatchEvent(new CustomEvent('select-model',{detail:modelKey}));
     }
 
     function render() {
       const active = getActive();
       const modeSpec = getModeSpec();
-      const modelMeta = (window.CHAM_3D && window.CHAM_3D.MODEL_META && window.CHAM_3D.MODEL_META[active.modelKey]) || null;
+      const models = window.CHAM_DATA && window.CHAM_DATA.site && window.CHAM_DATA.site.modelMeta;
+      const modelMeta = models && models[active.modelKey] || null;
       const wardUrl = safeExternalUrl(active.wardSiteUrl);
-      const videoUrl = safeExternalUrl(active.videoUrl) || 'https://www.youtube.com/@chamtphcm';
+      const videoEmbed = window.Cham && typeof window.Cham.embed === 'function' ? window.Cham.embed(active.videoUrl || '') : '';
       const svgHTML = geo
         ? `
           <svg class="vn-geo-svg mode-${escapeHtml(activeMode)}" data-mode="${escapeHtml(activeMode)}" viewBox="${escapeHtml(modeSpec.viewBox)}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${escapeHtml(modeSpec.aria)}">
@@ -404,10 +409,7 @@ window.CHAM_MAP = (function () {
               <p class="tp-layer-kicker">Hậu trường chế tác mô hình &amp; quét 3D</p>
               <h4 class="tp-layer-title">Video hậu trường – ${escapeHtml(active.name)}</h4>
               <p style="margin-bottom:16px;color:var(--ink-secondary);line-height:1.65;">${escapeHtml(active.videoNote || 'Hành trình học sinh Trường THPT Nguyễn Chí Thanh tạo dựng mô hình thủ công, ghi hình và số hóa 3D đưa lên không gian văn hóa CHẠM.')}</p>
-              <a href="${escapeHtml(videoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-bronze" style="min-height:42px;display:inline-flex;align-items:center;gap:8px;">
-                <span>Xem video trên YouTube @chamtphcm</span>
-                <span aria-hidden="true">→</span>
-              </a>
+              ${videoEmbed ? `<div class="tp-video-frame"><iframe src="${escapeHtml(videoEmbed)}" title="Video hậu trường – ${escapeHtml(active.name)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:12px;"></iframe></div>` : '<p class="tp-video-empty" role="status">Video hậu trường chưa được bổ sung.</p>'}
             </div>
           `
           : `
@@ -421,7 +423,7 @@ window.CHAM_MAP = (function () {
                 <div class="tp-photo-banner">
                   <img src="${escapeHtml(active.imgSrc)}" alt="${escapeHtml(active.name)}" loading="lazy" />
                 </div>
-              ` : ''}
+              ` : Reading.placeholder()}
               <p style="margin-bottom:18px;color:var(--ink-secondary);line-height:1.65;">${escapeHtml(active.summary)}</p>
               <div class="tp-knowledge-list quote-list" style="margin-bottom:18px;">
                 ${(active.knowledge || []).map((item) => `
@@ -433,7 +435,7 @@ window.CHAM_MAP = (function () {
             </div>
           `;
 
-      const wardBtnHTML = active.hasWardSite
+      const wardBtnHTML = active.hasWardSite || wardUrl
         ? (wardUrl
           ? `<a href="${escapeHtml(wardUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-bronze tp-ward-btn"><span>Trang web riêng phường ${escapeHtml(active.name)}</span><span aria-hidden="true">→</span></a>`
           : `<button type="button" class="btn btn-outline-bronze tp-ward-btn" id="map-ward-site-btn" data-ward-name="${escapeHtml(active.name)}"><span>Trang web riêng phường ${escapeHtml(active.name)}</span></button>`)

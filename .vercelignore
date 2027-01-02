@@ -1,0 +1,13 @@
+.env*
+.cham
+.deploy
+.vercel
+dist
+node_modules
+admin
+tests
+work
+*.cmd
+*.sqlite*
+*.log
+CHAM-MCP.json

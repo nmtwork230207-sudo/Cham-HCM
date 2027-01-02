@@ -5,36 +5,7 @@
    ========================================================================== */
 
 window.CHAM_3D = (function () {
-  const MODEL_META = {
-    nharong: {
-      name: 'Bến Nhà Rồng',
-      desc: 'Công trình giao thoa Á – Âu (1863) soi bóng bên sông Sài Gòn, nổi bật với hàng hiên vòm, mái ngói đỏ hai tầng và cặp rồng vàng chầu nguyệt trên nóc.'
-    },
-    nhathoducba: {
-      name: 'Nhà thờ Đức Bà',
-      desc: 'Vương cung thánh đường xây bằng gạch đỏ Marseille từ cuối thế kỷ XIX, nổi bật với hai tháp chuông mái chóp cao vút và ô cửa hoa hồng đối xứng.'
-    },
-    ubnd: {
-      name: 'UBND Thành phố',
-      desc: 'Trụ sở Ủy ban nhân dân Thành phố (1898–1909) mang kiến trúc Beaux-Arts đối xứng, tường vàng kem, mái ngói đỏ và tháp đồng hồ trung tâm uy nghi.'
-    },
-    denbenduoc: {
-      name: 'Đền Bến Dược',
-      desc: 'Đền Tưởng niệm Liệt sĩ Bến Dược tại vùng đất thép Củ Chi, trang nghiêm với tháp tưởng niệm 9 tầng vươn cao bên gian chánh điện mái ngói cong truyền thống.'
-    },
-    dinhdoclap: {
-      name: 'Dinh Độc Lập',
-      desc: 'Biểu tượng lịch sử giữa lòng Thành phố Bác với kiến trúc hiện đại, hệ lam chắn nắng hình đốt trúc trắng ngà và hồ phun nước đối xứng phía trước.'
-    },
-    langbac: {
-      name: 'Lăng Chủ tịch Hồ Chí Minh',
-      desc: 'Công trình tưởng niệm trang nghiêm giữa Quảng trường Ba Đình, dựng bằng đá granite và cẩm thạch vững chãi với hàng cột đối xứng và dòng chữ dát đồng vàng.'
-    },
-    benthanh: {
-      name: 'Chợ Bến Thành & Vòng tròn di sản',
-      desc: 'Ngôi chợ bốn cánh lợp ngói đất nung với tháp đồng hồ cửa Nam biểu tượng, đặt trên nền quảng trường đồng vàng kết nối nhịp sống văn hóa hôm nay.'
-    }
-  };
+  const metadata = () => window.CHAM_DATA.site.modelMeta;
 
   const DEFAULT_ROT_Y = 0.42;
   const DEFAULT_ROT_X = 0.1;
@@ -85,7 +56,12 @@ window.CHAM_3D = (function () {
       }
     });
     geometries.forEach((g) => g.dispose());
-    materials.forEach((m) => m.dispose());
+    const textures=new Set();
+    materials.forEach(m=>{
+      for(const v of Object.values(m)) if(v?.isTexture)textures.add(v);
+      m.dispose();
+    });
+    textures.forEach(t=>{t.dispose();t.image?.close?.();});
   }
 
   /* ------------------------------------------------------------------------
@@ -215,13 +191,13 @@ window.CHAM_3D = (function () {
 
     // Upper double-eaved pitched terracotta roof
     const mainRoofLower = new THREE.Mesh(new THREE.ConeGeometry(4.25, 0.72, 4), matRoofDark);
-    mainRoofLower.rotation.y = Math.PI / 4;
+    mainRoofLower.geometry.rotateY(Math.PI / 4);
     mainRoofLower.scale.set(1.22, 1, 0.78);
     mainRoofLower.position.set(0, 2.74, -0.3);
     group.add(mainRoofLower);
 
     const mainRoofUpper = new THREE.Mesh(new THREE.ConeGeometry(3.5, 1.08, 4), matRoof);
-    mainRoofUpper.rotation.y = Math.PI / 4;
+    mainRoofUpper.geometry.rotateY(Math.PI / 4);
     mainRoofUpper.scale.set(1.22, 1, 0.78);
     mainRoofUpper.position.set(0, 3.16, -0.3);
     group.add(mainRoofUpper);
@@ -485,13 +461,13 @@ window.CHAM_3D = (function () {
 
     // Terracotta roofs over the four wings
     const roofEW = new THREE.Mesh(new THREE.ConeGeometry(3.4, 0.86, 4), matRoof);
-    roofEW.rotation.y = Math.PI / 4;
+    roofEW.geometry.rotateY(Math.PI / 4);
     roofEW.scale.set(1.28, 1, 0.58);
     roofEW.position.set(0, 1.48, -0.35);
     group.add(roofEW);
 
     const roofNS = new THREE.Mesh(new THREE.ConeGeometry(2.6, 0.86, 4), matRoofDark);
-    roofNS.rotation.y = Math.PI / 4;
+    roofNS.geometry.rotateY(Math.PI / 4);
     roofNS.scale.set(0.76, 1, 1.24);
     roofNS.position.set(0, 1.49, -0.35);
     group.add(roofNS);
@@ -651,7 +627,7 @@ window.CHAM_3D = (function () {
 
     // Nave pitched roof (prism approximated with 4-sided cone)
     const naveRoof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 2.38, 1.18, 4), matRoof);
-    naveRoof.rotation.y = Math.PI / 4;
+    naveRoof.geometry.rotateY(Math.PI / 4);
     naveRoof.scale.set(0.98, 1, 1.38);
     naveRoof.position.set(0, 2.36, -1.15);
     group.add(naveRoof);
@@ -671,7 +647,7 @@ window.CHAM_3D = (function () {
     group.add(facadeCenter);
 
     const pediment = new THREE.Mesh(new THREE.ConeGeometry(1.38, 0.95, 4), matBrickDark);
-    pediment.rotation.y = Math.PI / 4;
+    pediment.geometry.rotateY(Math.PI / 4);
     pediment.scale.set(1.08, 1, 0.52);
     pediment.position.set(0, 2.52, 1.12);
     group.add(pediment);
@@ -853,7 +829,7 @@ window.CHAM_3D = (function () {
 
       // Terracotta hipped wing roof
       const wingRoof = new THREE.Mesh(new THREE.ConeGeometry(2.15, 0.72, 4), matRoof);
-      wingRoof.rotation.y = Math.PI / 4;
+      wingRoof.geometry.rotateY(Math.PI / 4);
       wingRoof.scale.set(1.26, 1, 0.92);
       wingRoof.position.set(wx, 2.02, -0.45);
       group.add(wingRoof);
@@ -870,7 +846,7 @@ window.CHAM_3D = (function () {
       group.add(pavTrim);
 
       const pavRoof = new THREE.Mesh(new THREE.ConeGeometry(1.06, 0.78, 4), matRoof);
-      pavRoof.rotation.y = Math.PI / 4;
+      pavRoof.geometry.rotateY(Math.PI / 4);
       pavRoof.scale.set(0.95, 1, 1.5);
       pavRoof.position.set(cx, 2.34, -0.45);
       group.add(pavRoof);
@@ -1041,7 +1017,7 @@ window.CHAM_3D = (function () {
 
     // Lower double-tiered curved terracotta roof skirt
     const roofLow = new THREE.Mesh(new THREE.ConeGeometry(3.45, 0.7, 4), matRoofDark);
-    roofLow.rotation.y = Math.PI / 4;
+    roofLow.geometry.rotateY(Math.PI / 4);
     roofLow.scale.set(1.24, 1, 0.92);
     roofLow.position.set(hallX, 1.66, hallZ + 0.02);
     group.add(roofLow);
@@ -1053,7 +1029,7 @@ window.CHAM_3D = (function () {
 
     // Upper sweeping pitched roof
     const roofUp = new THREE.Mesh(new THREE.ConeGeometry(2.65, 0.96, 4), matRoof);
-    roofUp.rotation.y = Math.PI / 4;
+    roofUp.geometry.rotateY(Math.PI / 4);
     roofUp.scale.set(1.22, 1, 0.88);
     roofUp.position.set(hallX, 2.52, hallZ - 0.04);
     group.add(roofUp);
@@ -1301,7 +1277,7 @@ window.CHAM_3D = (function () {
   }
 
   function renderFallback(container, modelKey, message) {
-    const title = escapeHtml((MODEL_META[modelKey] && MODEL_META[modelKey].name) || 'Mô hình 3D');
+    const title = escapeHtml(metadata()[modelKey]?.name || 'Mô hình 3D');
     container.innerHTML = `
       <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;color:#f6dfad;">
         ${getFallbackSVG()}
@@ -1310,7 +1286,7 @@ window.CHAM_3D = (function () {
       </div>`;
   }
 
-  function mountViewer(containerId, initialModelKey) {
+  function mountViewer(containerId, initialModelKey, loadScript) {
     const container = document.getElementById(containerId);
     if (!container) return null;
 
@@ -1348,13 +1324,15 @@ window.CHAM_3D = (function () {
     renderer.setPixelRatio(getTargetPixelRatio());
     if (THREE.SRGBColorSpace) {
       renderer.outputColorSpace = THREE.SRGBColorSpace;
-    }
+    } else renderer.outputEncoding=THREE.sRGBEncoding;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=.82;
 
     const dom = renderer.domElement;
     dom.setAttribute('role', 'img');
     dom.setAttribute(
       'aria-label',
-      `Mô hình 3D ${(MODEL_META[initialModelKey] && MODEL_META[initialModelKey].name) || 'di tích lịch sử'}`
+      `Mô hình 3D ${metadata()[initialModelKey]?.name || 'di tích lịch sử'}`
     );
     dom.style.display = 'block';
     dom.style.width = '100%';
@@ -1382,7 +1360,7 @@ window.CHAM_3D = (function () {
     let currentGroup = null;
     let currentModelKey = initialModelKey || 'nharong';
     let autoRotate = !reducedMotion;
-    let interactive = !isTouchFirstDevice();
+    let interactive = containerId==='studio-3d-canvas' ? window.innerWidth>=768 : !isTouchFirstDevice();
     let isDragging = false;
     let activePointerId = null;
     let prevX = 0;
@@ -1401,14 +1379,72 @@ window.CHAM_3D = (function () {
     }
     syncTouchAction();
 
+    let speed=1, view, pending, currentSrc;
+    const notice=document.createElement('div');
+    notice.className='model-status';
+    notice.setAttribute('role','status');
+    container.appendChild(notice);
+    function configure(m) {
+      view=m;
+      autoRotate=m.autoRotate && !reducedMotion;
+      speed=m.rotationSpeed/100;
+      rotY=targetRotY=m.angle*Math.PI/180;
+      rotX=targetRotX=m.tilt*Math.PI/180;
+      zoom=targetZoom=100/m.magnify;
+      hemi.intensity=.78*m.lighting/100;
+      keyLight.intensity=1.18*m.lighting/100;
+      fillBounce.intensity=.42*m.lighting/100;
+      softRim.intensity=.34*m.lighting/100;
+      dom.setAttribute('aria-label','Mô hình 3D '+m.name);
+    }
+    async function loadExternal(url,signal) {
+      notice.textContent='Đang tải mô hình 3D…';
+      try {
+        await loadScript('assets/vendor/GLTFLoader.js');
+        const response=await fetch(url,{signal});
+        if(!response.ok)throw Error();
+        const bytes=await response.arrayBuffer();
+        if(signal.aborted)return;
+        const manager=new THREE.LoadingManager();
+        manager.setURLModifier(src=>{if(!src.startsWith('blob:'))throw Error();return src;});
+        const {scene:model}=await new Promise((resolve,reject)=>new THREE.GLTFLoader(manager).parse(bytes,'',resolve,reject));
+        if(signal.aborted){disposeGroup(model);return;}
+        const bounds=new THREE.Box3().setFromObject(model);
+        const sphere=bounds.getBoundingSphere(new THREE.Sphere());
+        if(!(sphere.radius>0 && Number.isFinite(sphere.radius))){disposeGroup(model);throw Error();}
+        model.position.sub(sphere.center);
+        const scaled=new THREE.Group();
+        scaled.add(model);
+        scaled.scale.setScalar(2.85/sphere.radius);
+        scaled.position.y=LOOK_AT_Y;
+        currentGroup=new THREE.Group();
+        currentGroup.add(scaled);
+        scene.add(currentGroup);
+        notice.textContent='';
+        dom.dataset.loaded=url;
+        renderImmediate();
+      } catch {
+        if(!signal.aborted)notice.textContent='Không mở được mô hình. Hãy thử lại hoặc chọn mô hình khác.';
+      }
+    }
     function loadModel(key) {
-      const nextKey = MODEL_META[key] ? key : 'nharong';
+      const nextKey = metadata()[key] ? key : 'nharong';
+      pending?.abort();
+      notice.textContent='';
+      delete dom.dataset.loaded;
+      configure(metadata()[nextKey]);
+      currentSrc=view.modelSrc;
       if (currentGroup) {
         scene.remove(currentGroup);
         disposeGroup(currentGroup);
         currentGroup = null;
       }
       currentModelKey = nextKey;
+      if(currentSrc) {
+        pending=new AbortController();
+        loadExternal(currentSrc,pending.signal);
+        return;
+      }
       if (nextKey === 'nhathoducba') currentGroup = createNhaThoDucBa(THREE);
       else if (nextKey === 'ubnd') currentGroup = createUBND(THREE);
       else if (nextKey === 'denbenduoc') currentGroup = createDenBenDuoc(THREE);
@@ -1417,10 +1453,14 @@ window.CHAM_3D = (function () {
       else if (nextKey === 'benthanh') currentGroup = createBenThanh(THREE);
       else currentGroup = createBenNhaRong(THREE);
 
+      // Legacy model colors were specified as display hex values.
+      const paints=new Set();
+      currentGroup.traverse(mesh=>{if(mesh.material?.color)paints.add(mesh.material);});
+      paints.forEach(p=>p.color.convertSRGBToLinear());
       currentGroup.rotation.y = rotY;
       currentGroup.rotation.x = rotX;
       scene.add(currentGroup);
-      dom.setAttribute('aria-label', `Mô hình 3D ${MODEL_META[nextKey].name}`);
+      dom.dataset.loaded=nextKey;
     }
 
     loadModel(currentModelKey);
@@ -1496,10 +1536,15 @@ window.CHAM_3D = (function () {
       lastFrameTime = null;
     }
 
+    function frameCamera(){
+      const fit=currentSrc?Math.max(1,1/camera.aspect):Math.max(1.36,2.14/camera.aspect);
+      camera.position.set(BASE_CAM.x,BASE_CAM.y,BASE_CAM.z).multiplyScalar(zoom*fit);
+      camera.lookAt(0,LOOK_AT_Y,0);
+    }
     function renderFrame(dtScale) {
       if (disposed) return;
       if (autoRotate && !isDragging) {
-        targetRotY += 0.0038 * dtScale;
+        targetRotY += 0.0038 * dtScale * speed;
       }
 
       const damping = reducedMotion ? 1 : 0.12;
@@ -1512,8 +1557,7 @@ window.CHAM_3D = (function () {
         currentGroup.rotation.x = rotX;
       }
 
-      camera.position.set(BASE_CAM.x * zoom, BASE_CAM.y * zoom, BASE_CAM.z * zoom);
-      camera.lookAt(0, LOOK_AT_Y, 0);
+      frameCamera();
 
       renderer.render(scene, camera);
       needsRender = false;
@@ -1525,8 +1569,7 @@ window.CHAM_3D = (function () {
           currentGroup.rotation.y = rotY;
           currentGroup.rotation.x = rotX;
         }
-        camera.position.set(BASE_CAM.x * zoom, BASE_CAM.y * zoom, BASE_CAM.z * zoom);
-        camera.lookAt(0, LOOK_AT_Y, 0);
+        frameCamera();
         renderer.render(scene, camera);
         needsRender = false;
       } else {
@@ -1593,6 +1636,8 @@ window.CHAM_3D = (function () {
 
     function dispose() {
       if (disposed) return;
+      pending?.abort();
+      notice.remove();
       disposed = true;
       stopLoop();
       if (resizeObserver) {
@@ -1616,6 +1661,7 @@ window.CHAM_3D = (function () {
         currentGroup = null;
       }
       renderer.dispose();
+      renderer.forceContextLoss();
       if (dom.parentNode === container) {
         container.removeChild(dom);
       }
@@ -1645,7 +1691,8 @@ window.CHAM_3D = (function () {
 
     return {
       switchModel(key) {
-        loadModel(key);
+        if(key===currentModelKey && currentSrc===metadata()[key].modelSrc && currentGroup)configure(metadata()[key]);
+        else loadModel(key);
         renderImmediate();
       },
       toggleAutoRotate() {
@@ -1684,9 +1731,9 @@ window.CHAM_3D = (function () {
         return interactive;
       },
       resetView() {
-        targetRotY = DEFAULT_ROT_Y;
-        targetRotX = DEFAULT_ROT_X;
-        targetZoom = 1;
+        targetRotY = view.angle*Math.PI/180;
+        targetRotX = view.tilt*Math.PI/180;
+        targetZoom = 100/view.magnify;
         if (reducedMotion || animId === null) {
           rotY = targetRotY;
           rotX = targetRotX;
@@ -1699,7 +1746,7 @@ window.CHAM_3D = (function () {
   }
 
   return {
-    MODEL_META,
+    get MODEL_META(){return metadata();},
     mountViewer
   };
 })();

@@ -1,0 +1,95 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run vercel-build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/*.mjs": {
+      "includeFiles": "{js/data.js,js/site.js,assets/images/**}",
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/js/data.js",
+      "destination": "/api/content"
+    },
+    {
+      "source": "/media/:id",
+      "destination": "/api/media?id=:id"
+    },
+    {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/discovery"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/mcp",
+      "destination": "/api/discovery"
+    },
+    {
+      "source": "/authorize",
+      "destination": "/api/oauth?route=authorize"
+    },
+    {
+      "source": "/register",
+      "destination": "/api/oauth?route=register"
+    },
+    {
+      "source": "/token",
+      "destination": "/api/oauth?route=token"
+    },
+    {
+      "source": "/revoke",
+      "destination": "/api/oauth?route=revoke"
+    },
+    {
+      "source": "/confirm",
+      "destination": "/api/oauth?route=confirm"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "/api/oauth?route=.well-known/oauth-authorization-server"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https:; connect-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self' https://www.youtube-nocookie.com https://drive.google.com https://player.vimeo.com https://open.spotify.com https://www.tiktok.com; frame-ancestors 'self'"
+        }
+      ]
+    },
+    {
+      "source": "/index.html",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https:; connect-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self' https://www.youtube-nocookie.com https://drive.google.com https://player.vimeo.com https://open.spotify.com https://www.tiktok.com; frame-ancestors 'self'"
+        }
+      ]
+    }
+  ]
+}

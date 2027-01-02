@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>CHẠM · Quản trị nội dung</title>
+  <link rel="icon" href="/assets/images/cham-favicon.png">
+  <link rel="stylesheet" href="/assets/vendor/fonts.css">
+  <link rel="stylesheet" href="/admin/editor.css">
+  <script defer src="/js/catalog.js"></script>
+  <script defer src="/admin/icons.js"></script>
+  <script type="module" src="/admin/editor.js"></script>
+</head>
+<body>
+  <main id="access"><section id="signin"><img src="/assets/images/cham-logo.png" width="84" height="82" alt="">
+    <h1>Quản trị CHẠM</h1>
+    <p id="login-note" role="status">Đang kết nối…</p>
+    <form id="login" hidden>
+      <label for="password">Mật khẩu quản trị</label>
+      <div class="password"><input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required><button type="button" data-act="show-password" class="icon" title="Hiện mật khẩu" aria-label="Hiện mật khẩu"></button></div>
+      <label id="verify" hidden>Nhập lại mật khẩu<input name="verify" type="password" autocomplete="new-password" maxlength="256"></label>
+      <p role="alert" id="login-error"></p>
+      <button class="primary" type="submit">Đăng nhập</button>
+    </form>
+    <a href="/" class="login-back">Về trang web CHẠM</a>
+  </section></main>
+  <div id="workspace" hidden>
+    <header class="topbar">
+      <button class="icon menu-button" data-act="menu" aria-label="Mở danh mục" aria-controls="sidebar" aria-expanded="false" title="Mở danh mục"></button>
+      <div class="identity"><img src="/assets/images/cham-logo.png" width="48" height="47" alt=""><div><strong>CHẠM</strong><span>Quản trị nội dung</span></div></div>
+      <div class="undo-group"></div>
+      <span id="save-state" role="status"></span>
+      <div class="actions">
+        <button data-act="mobile-preview" class="compact-preview"></button>
+        <button data-act="save" class="outlined"></button>
+        <button data-act="publish" class="primary"></button>
+      </div>
+    </header>
+    <div class="workarea">
+      <button data-act="menu" class="curtain" aria-label="Đóng danh mục" tabindex="-1"></button>
+      <aside id="sidebar" aria-label="Quản trị">
+        <div class="sidebar-start"></div>
+        <nav id="sections" aria-label="Phân khu nội dung"></nav>
+        <div id="utilities"></div>
+        <div class="system-menu"><button type="button" id="connections" data-act="connections" aria-haspopup="dialog">Hệ thống</button></div>
+        <div id="account"></div>
+      </aside>
+      <main id="editor">
+        <div id="location"></div>
+        <div id="fields" tabindex="-1"></div>
+      </main>
+      <section id="preview" aria-label="Xem trước">
+        <div class="preview-head"><h2>Xem trước</h2><div class="device"></div><div id="expand"></div></div>
+        <div class="preview-space"><div class="frame-box"><iframe id="frame" title="Bản xem trước trang CHẠM" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation" referrerpolicy="same-origin"></iframe></div></div>
+        <div class="preview-foot"></div>
+      </section>
+    </div>
+    <div id="banner" role="alert" hidden></div>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div id="notice" role="status" aria-live="polite"></div>
+</body>
+</html>
