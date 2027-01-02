@@ -6,6 +6,7 @@ import { authentication } from './auth.mjs';
 import { storage, problem } from './storage.mjs';
 import { editorial, seed } from './content.mjs';
 import {adminGrants} from './grants.mjs';
+import assets from './assets.json' with {type:'json'};
 import { fileRoutes } from './files.mjs';
 
 export async function build(config) {
@@ -30,7 +31,7 @@ export async function build(config) {
   app.get('/api/admin/metrics',async(req,res)=>{
     const start=performance.now();
     const [stats,rev]=await Promise.all([store.stats(),store.publishedRev()]);
-    res.json({...stats,rev,storage:config.storage,elapsed:Math.round(performance.now()-start)});
+    res.json({...stats,rev,assets:Object.keys(assets).length,storage:config.storage,elapsed:Math.round(performance.now()-start)});
   });
   app.get('/api/admin/connections',async(req,res)=>{
     const rev=await store.publishedRev();

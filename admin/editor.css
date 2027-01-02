@@ -267,19 +267,12 @@ dialog{background:var(--paper)}
 .connection-state strong{font-size:16px}
 .integrations .connection-state p{margin:2px 0 0}
 .integrations h3{font-size:18px;margin:18px 0 9px}
-.integrations ol{padding-left:23px;margin:8px 0 16px}
-.integrations li{padding-left:5px;margin-bottom:10px}
-.integrations li::marker{color:var(--red);font-weight:600}
 .connect-actions{flex-wrap:wrap;margin:6px 0}
-.connect-actions a{color:var(--accent);padding:5px;justify-content:flex-start}
-.connect-actions a .glyph{width:17px}
-.connect-actions button,.connect-actions a{font-size:14px}
-.connect-note{border-left:3px solid var(--bronze);padding:5px 12px;color:#5a4936;font-size:14px}
+.connect-actions button{font-size:14px}
 .integrations summary{font-weight:600;cursor:pointer;color:var(--accent);padding:8px 0}
-.integrations pre{white-space:pre-wrap;word-break:break-word;font:14px/1.6 Consolas,monospace;background:#f6f0e4;padding:12px}
 .integrations>.connect-actions{border-top:1px solid var(--line);padding-top:12px;margin:16px 0 0;justify-content:space-between}
 .connect-result{font-size:14px;color:var(--muted)}
-@media(max-width:600px){.connect-tabs{gap:6px}.connect-tabs button{padding-inline:6px}.integrations{font-size:14px}.connect-actions{gap:4px}.integrations li{padding-left:0}.connect-actions a{padding:4px}.connect-actions a,.connect-actions button{font-size:13px}.connection-state{padding:10px}}
+@media(max-width:600px){.connect-tabs{gap:6px}.connect-tabs button{padding-inline:6px}.integrations{font-size:14px}.connect-actions{gap:4px}.connect-actions button{font-size:13px}.connection-state{padding:10px}}
 
 .system-metrics{margin:16px 0}
 .system-metrics>div,.system-url,.system-grant,.system-code{display:flex;align-items:center;justify-content:space-between;gap:12px}

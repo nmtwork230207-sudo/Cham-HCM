@@ -27,7 +27,7 @@ test('Supabase helper checks only the expected project with read-only calls and 
   await assert.rejects(checkProject(project,key,mock),/riêng tư/);
   await assert.rejects(checkProject(project,key,async()=>new Response(null,{status:403})),/từ chối/);
 });
-test('Saving storage preferences leaves other settings intact and keeps project files in sync',async t=>{
+test('Saving storage preferences leaves other settings intact',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'cham-connect-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const path=join(dir,'.env');
@@ -38,5 +38,4 @@ test('Saving storage preferences leaves other settings intact and keeps project 
   assert.equal((read.match(/SUPABASE_URL=/g)||[]).length,1);
   await assert.rejects(saveSettings(path,{STORAGE:'sqlite\nHOST=changed'}));
   assert.equal(await readFile(path,'utf8'),read);
-  assert.equal(await readFile('admin/cham-schema.sql','utf8'),await readFile('supabase/schema.sql','utf8'));
 });

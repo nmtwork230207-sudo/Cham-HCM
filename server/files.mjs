@@ -2,10 +2,8 @@ import multer from 'multer';
 import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
-import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import assets from './assets.json' with {type:'json'};
 import { z } from 'zod';
-import { root } from './config.mjs';
 import { problem } from './storage.mjs';
 import { throttle } from './auth.mjs';
 import { putAsset } from './recordings.mjs';
@@ -63,9 +61,8 @@ export async function library(store,kind='image') {
   const rows=(await store.files()).filter(r=>(r.mime||'image/webp').startsWith(kind+'/')).map(row=>({...row,url:'/media/'+row.id}));
   if(kind==='model')return rows;
   if(kind==='audio')return [...rows,{name:'Thuyết minh logo gốc.wav',url:'assets/audio/thuyet-minh-logo.wav'}];
-  const names = await readdir(join(root,'assets','images'));
-  return [...rows,
-    ...names.filter(n=>/\.(?:jpeg|jpg|png|webp)$/i.test(n)).map(name=>({name,url:'assets/images/'+name}))];
+  return [...rows,...Object.keys(assets).filter(url=>url.startsWith('assets/images/'))
+    .map(url=>({name:url.slice('assets/images/'.length),url}))];
 }
 
 export async function submit(editor,body,file) {

@@ -58,7 +58,7 @@ export function connectionPanel({api,dialog,modal,tab}) {
         const name=s.storage==='supabase'?'Supabase':'SQLite';
         body.innerHTML=`<div class="connection-state">${icon('circle-check')}<div><strong>${name} · Đang kết nối</strong>
           <p>Đọc dữ liệu trong ${s.elapsed} ms · Cập nhật mỗi 10 giây</p></div></div>
-          <dl class="system-metrics">${[['Phiên bản đang đăng',s.rev],['Tổng số phiên bản',s.revisions],['Tệp tải lên',s.media],['Bài gửi đến',s.inbox]].map(([label,v])=>'<div><dt>'+label+'</dt><dd>'+v+'</dd></div>').join('')}</dl>`;
+          <dl class="system-metrics">${[['Phiên bản đang đăng',s.rev],['Tổng số phiên bản',s.revisions],['Tệp gốc của website',s.assets??'Khởi động lại máy chủ để xem'],['Tệp tải lên',s.media],['Bài gửi đến',s.inbox]].map(([label,v])=>'<div><dt>'+label+'</dt><dd>'+v+'</dd></div>').join('')}</dl>`;
       }else{
         const c=await api('admin/connections');
         if(!active(n))return;

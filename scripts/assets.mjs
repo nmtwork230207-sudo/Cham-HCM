@@ -19,7 +19,6 @@ await copyFile('node_modules/three/examples/js/loaders/GLTFLoader.js',out+'/GLTF
 await copyFile('node_modules/three/LICENSE',out+'/three-license.txt');
 await copyFile('node_modules/lucide-static/LICENSE',out+'/lucide-license.txt');
 await mkdir('admin',{recursive:true});
-await copyFile('supabase/schema.sql','admin/cham-schema.sql');
 const icons = {};
 const names = 'box plus minus house library-big book-open feather landmark graduation-cap map-pinned mail inbox images history settings-2 undo-2 redo-2 external-link log-out eye eye-off monitor smartphone expand shrink save send check chevron-down chevron-right chevron-left arrow-up arrow-down arrow-left arrow-right x search upload image image-off link-2 pencil trash-2 copy rotate-ccw archive download menu circle-check circle-alert loader-circle lock-keyhole square-pen file-text video folder-open music mic presentation scan-line grip-vertical panel-left-close panel-left-open type zoom-in zoom-out grid-2x2 list-filter play pause files panel-right-open book-marked circle-help clock-3 cloud-check maximize-2 refresh-cw bold italic list list-ordered quote text-cursor heading'.split(' ');
 for (const name of names) {
