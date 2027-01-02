@@ -64,7 +64,7 @@ export function connectionPanel({api,dialog,modal,tab}) {
         if(!active(n))return;
         const form=body.querySelector('form');
         const area=body.querySelector('.system-grants');
-        form.hidden=c.storage!=='supabase'||!c.stdio;
+        form.hidden=c.storage!=='supabase'||(!c.stdio&&!c.web);
         if(form.hidden)area.textContent='Duyệt kết nối trên máy quản trị dùng Supabase.';
         else {
           const list=await api('admin/grants');

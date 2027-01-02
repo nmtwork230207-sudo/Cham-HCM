@@ -2,6 +2,8 @@
 
 Trên máy Windows đã cài Node.js từ 22.15, nhấp đúp **Mo-CHAM.cmd**. Lần đầu mở bản giải nén, máy cần Internet để cài thư viện. Giữ cửa sổ chạy máy chủ mở trong lúc sử dụng. Sau khi mở lại máy, nhấp đúp tệp này lần nữa.
 
+**[Quản trị trên Vercel](https://chamhcm.vercel.app/admin/)** dùng mật khẩu quản trị đã cấu hình khi bàn giao. Chỉ chia sẻ mật khẩu qua kênh riêng với người có toàn quyền, kể cả quyền đăng bài, xem hộp thư và cấp quyền cho ChatGPT. Không có đăng ký công khai. Bấm **Đăng xuất** khi dùng xong. Phiên hết hạn sau 4 giờ. Khi nhiều người dùng cùng một mật khẩu, lịch sử không phân biệt được từng người.
+
 Trên máy đã cấu hình cổng 4318, mở [quản trị](http://127.0.0.1:4318/admin/), [thuyết minh logo](http://127.0.0.1:4318/admin/#logo), [trích dẫn](http://127.0.0.1:4318/admin/#trich-dan) hoặc [mô hình 3D](http://127.0.0.1:4318/admin/#studio). Dùng mật khẩu đã tạo trước đây.
 
 Bản ZIP cài mới dùng cổng 4317 theo mặc định. Mở [quản trị](http://127.0.0.1:4317/admin/) hoặc [trang CHẠM](http://127.0.0.1:4317/). Nếu đã đổi cổng, dùng địa chỉ hiện trong cửa sổ máy chủ.
@@ -58,7 +60,13 @@ Mở trang bằng địa chỉ máy chủ ở trên. Mở riêng `index.html` ch
 - Mặc định SQLite tự tạo `.cham/cham.sqlite` lưu phiên bản, ảnh, âm thanh, mô hình và hộp thư. Tệp `.cham/account.json` chứa thông tin xác thực cục bộ. Sao lưu toàn bộ thư mục `.cham` khi máy chủ và MCP đã dừng. Bản JSON từ dashboard chỉ chứa nội dung và đường dẫn, không kèm ảnh, bản thu, mô hình, tài khoản hoặc hộp thư.
 - Khi cài mới có thể sao chép `.env.example` thành `.env`. Dùng `DATA_DIR` để đổi nơi lưu. Thư mục cần ghi được và được giữ lại giữa các lần khởi động.
 - Nếu đã dùng Supabase từ bản cũ, chạy lại tệp SQL để bổ sung cột định dạng tệp. Muốn dùng Supabase, chạy [supabase/schema.sql](supabase/schema.sql) trong SQL Editor của dự án, đặt `STORAGE=supabase`, `SUPABASE_URL` và `SUPABASE_SECRET_KEY` trong `.env`, rồi khởi động lại. Khóa anon và publishable là tùy chọn dành cho tích hợp riêng. Web hiện chỉ truy cập dữ liệu qua máy chủ. Không đưa khóa bí mật vào mã giao diện, Git hoặc nội dung chat. Đổi nơi lưu không tự di chuyển nội dung, tệp và hộp thư từ SQLite.
-- Trên Vercel, đặt biến Production cho STORAGE, SUPABASE_URL, SUPABASE_SECRET_KEY, PUBLIC_URL và CHAM_OAUTH_KEY như [hướng dẫn MCP](MCP.md). Chỉ đặt hai khóa bí mật ở phía máy chủ. Bản Preview dùng dữ liệu mẫu, không nhận bài và không mở MCP. Bản Production dùng dữ liệu đã đăng trên Supabase. Trang quản trị chỉ chạy trên máy riêng. Học sinh có thể đính kèm tệp tối đa 4 MB qua Vercel.
+- Trên Vercel, đặt biến Production cho STORAGE, SUPABASE_URL, SUPABASE_SECRET_KEY, PUBLIC_URL và CHAM_OAUTH_KEY như [hướng dẫn MCP](MCP.md). Chỉ đặt hai khóa bí mật ở phía máy chủ. Bản Preview dùng dữ liệu mẫu, không nhận bài và không mở MCP. Bản Production dùng dữ liệu đã đăng trên Supabase. Bản Production có trang quản trị tại `/admin/`. Tệp tải lên qua Vercel tối đa 4 MB. Với âm thanh và GLB lớn hơn, dùng trang quản trị trên máy riêng.
+
+### Bảo mật trang quản trị trên Vercel
+
+Chỉ đặt `CHAM_ADMIN_AUTH` ở Production dưới dạng Sensitive. Giá trị là JSON gồm hai trường `salt` và `hash` theo định dạng scrypt của `.cham/account.json` trên máy đã tạo tài khoản. Không đưa tệp này vào Git, trang web hoặc tin nhắn. Dùng một mật khẩu riêng, dài và khó đoán. Khi đổi người quản lý, thay giá trị bằng bản băm của mật khẩu mới rồi triển khai lại. Thay đổi trên máy cá nhân không tự đồng bộ lên Vercel.
+
+Máy chủ kiểm tra đúng tên miền `PUBLIC_URL`. Thư mục riêng `cham-private/admin-v1` chỉ lưu hạn phiên và bộ đếm đăng nhập sai theo mã định danh đã băm. Đăng xuất thu hồi phiên trên máy chủ. Hạn chế nhập sai trong 10 phút. Không dùng cookie quản trị thay cho OAuth của MCP. Không cần thay đổi bảng dữ liệu hoặc chạy lại SQL.
 
 ## Tệp gốc của website
 

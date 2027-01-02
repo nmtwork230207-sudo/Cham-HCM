@@ -1,3 +1,4 @@
+import {activeAdmin,webConfig} from './web-admin.mjs';
 import {storage,problem} from './storage.mjs';
 import {editorial,seed} from './content.mjs';
 import {submit,uuid} from './files.mjs';
@@ -24,18 +25,19 @@ function published(live,kind,backend) {
   });
 }
 
-async function media(req,live,config) {
+async function media(req,live,config,env) {
   const u=new URL(req.url);
   const id=uuid(u.pathname.startsWith('/media/')?u.pathname.slice(7):u.searchParams.get('id'));
   const path='/media/'+id;
-  if(!JSON.stringify(live.data).includes(JSON.stringify(path)))throw problem(404,'Không có tệp.');
+  const visible=JSON.stringify(live.data).includes(JSON.stringify(path));
+  if(!visible&&(!req.headers.get('cookie')||!await activeAdmin(req.headers.get('cookie'),webConfig(env))))throw problem(404,'Không có tệp.');
   const headers={apikey:config.key};
   const range=req.headers.get('range');
   if(range&&/^bytes=\d*-\d*$/.test(range))headers.Range=range;
   const res=await fetch(config.url+'/storage/v1/object/authenticated/cham-private/media/'+id,
     {headers,redirect:'error',signal:AbortSignal.timeout(30000)});
   if(![200,206,416].includes(res.status))throw problem(404,'Không có tệp.');
-  const out=new Headers({'cache-control':'public, max-age=300','x-content-type-options':'nosniff','accept-ranges':'bytes'});
+  const out=new Headers({'cache-control':visible?'public, max-age=300':'private, no-store','x-content-type-options':'nosniff','accept-ranges':'bytes'});
   for(const h of ['content-range','content-type'])if(res.headers.has(h))out.set(h,res.headers.get(h));
   return new Response(res.status===416?null:res.body,{status:res.status,headers:out});
 }
@@ -66,7 +68,7 @@ export async function cloudRequest(req,kind,env=process.env){
     const editor=editorial(store);
     if(kind==='submissions')return await receive(req,editor,env);
     const live=await editor.publicView();
-    if(kind==='media')return await media(req,live,config);
+    if(kind==='media')return await media(req,live,config,env);
     return published(live,kind,'supabase');
   }catch(e){
     return Response.json({error:e.expose?e.message:'Máy chủ chưa thể xử lý yêu cầu.',field:e.expose?e.field:undefined},

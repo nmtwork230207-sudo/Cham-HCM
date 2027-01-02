@@ -11,6 +11,12 @@ if(!preview&&(!process.env.SUPABASE_URL||!process.env.SUPABASE_SECRET_KEY||proce
 const config=preview?null:{url:process.env.SUPABASE_URL.replace(/\/$/,''),key:process.env.SUPABASE_SECRET_KEY};
 const {verified,bytes}=await transfer(assets,{config,out});
 console.log('Verified assets',preview?'local':'Supabase Storage',verified,bytes);
+if(!preview){
+  await mkdir(join(out,'admin'),{recursive:true});
+  for(const file of await readdir('admin')){
+    if(/^[\w-]+\.(js|css|html)$/.test(file))await cp(join('admin',file),join(out,'admin',file));
+  }
+}
 await cp('css',join(out,'css'),{recursive:true});
 for(const file of await readdir('js')){
   if(!file.endsWith('.js')||file==='data.js')continue;

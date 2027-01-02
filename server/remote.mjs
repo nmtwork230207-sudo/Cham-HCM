@@ -10,7 +10,7 @@ function https(value) {
   return url;
 }
 
-// Remote management requires OAuth. Browser admin and local sessions stay on the local server.
+// Remote management requires OAuth. Browser sessions never authorize MCP.
 export function remote(env) {
   const origin=https(env.PUBLIC_URL).origin;
   if(origin!==env.PUBLIC_URL?.replace(/\/$/,'')||(!env.CHAM_OAUTH_KEY&&!env.MCP_ADMIN_SUBJECT)||

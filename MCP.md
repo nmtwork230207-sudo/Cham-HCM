@@ -36,7 +36,7 @@ Không gửi token trong nội dung chat, địa chỉ URL hay mã JavaScript c�
 3. Chỉ duyệt mã do bạn vừa yêu cầu. Chọn **Duyệt chỉ đọc** để ChatGPT đọc nội dung công khai. Chọn **Cấp quyền quản trị** nếu cần quản lý bài viết, đăng bài và xem hộp thư. Quay lại trang kết nối, bấm **Đã duyệt, tiếp tục** trong vòng 5 phút. Dùng **Từ chối** để hủy yêu cầu.
 4. OAuth dùng phạm vi cham:connect. Máy chủ kiểm tra quyền trên từng yêu cầu. Quyền quản trị gồm đọc hộp thư, sửa, xóa và đăng bài trong tối đa 30 ngày. Để ngắt, vào **Hệ thống → MCP AI → Quyền đã cấp → Thu hồi**.
 
-Trên Vercel Production, đặt STORAGE=supabase, PUBLIC_URL=https://chamhcm.vercel.app và SUPABASE_URL của dự án đã có dữ liệu. Đặt SUPABASE_SECRET_KEY và CHAM_OAUTH_KEY dạng Sensitive. Khóa OAuth là 32 byte ngẫu nhiên mã hóa base64url không có đệm. Thay khóa sẽ vô hiệu hóa các phiên cũ. Chỉ quản trị viên cục bộ kết nối cùng dự án Supabase mới duyệt được mã. Các yêu cầu và quyết định lưu trong thư mục oauth-v1 của bucket riêng cham-private.
+Trên Vercel Production, đặt STORAGE=supabase, PUBLIC_URL=https://chamhcm.vercel.app và SUPABASE_URL của dự án đã có dữ liệu. Đặt SUPABASE_SECRET_KEY và CHAM_OAUTH_KEY dạng Sensitive. Khóa OAuth là 32 byte ngẫu nhiên mã hóa base64url không có đệm. Thay khóa sẽ vô hiệu hóa các phiên cũ. Quản trị viên đăng nhập tại /admin/ trên tên miền chính hoặc trên máy riêng kết nối cùng dự án Supabase đều có thể duyệt mã. Các yêu cầu và quyết định lưu trong thư mục oauth-v1 của bucket riêng cham-private.
 
 OAuth dùng PKCE S256, mã ủy quyền dùng một lần trong 90 giây, access token 15 phút, refresh token đổi sau mỗi lần dùng. Chỉ chấp nhận callback ChatGPT theo [hướng dẫn OAuth](https://developers.openai.com/plugins/build/auth). Token MCP cục bộ không cấp quyền trên Vercel.
 

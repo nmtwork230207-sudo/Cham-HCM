@@ -39,12 +39,14 @@ function error(err) {
 }
 async function api(url,data,method=data?'POST':'GET') {
   const form=data instanceof FormData;
+  if(form&&window.CHAM_WEB&&data.get('file')?.size>4*1024*1024)throw Error('Tệp tải lên trên web tối đa 4 MB. Với tệp lớn hơn, hãy dùng trang quản trị trên máy.');
   let res;
   try {
     res=await fetch('/api/'+url,{method,headers:{'X-Cham':'1',...(!form&&data?{'Content-Type':'application/json'}:{})},
       body:form?data:JSON.stringify(data),signal:AbortSignal.timeout(form?120000:24000),cache:'no-store'});
   } catch {throw Error('Chưa kết nối được máy chủ. Nội dung vẫn còn ở đây, hãy thử lại.');}
   const r=await res.json().catch(()=>null);
+  if(res.status===413)throw Error('Dung lượng quá lớn. Hãy chọn tệp nhỏ hơn.');
   if (!res.ok||!r) throw Object.assign(Error(r?.error||'Máy chủ chưa xác nhận thao tác.'),{code:res.status,field:r?.field});
   return r;
 }
@@ -624,7 +626,7 @@ function showLogin(create) {
   $('#password').autocomplete=create?'new-password':'current-password';
   $('#login [type=submit]').textContent=create?'Tạo mật khẩu và mở quản trị':'Đăng nhập';
   $('#login [type=button]').innerHTML=icon('eye');
-  status(create?'Đặt mật khẩu riêng từ 12 ký tự cho lần sử dụng đầu tiên trên máy này.':'Đăng nhập để chỉnh sửa và đăng bài.');
+  status(create?'Đặt mật khẩu riêng từ 12 ký tự cho lần sử dụng đầu tiên trên máy này.':window.CHAM_WEB?'Dùng mật khẩu quản trị để quản lý nội dung. Phiên đăng nhập kéo dài 4 giờ.':'Đăng nhập để chỉnh sửa và đăng bài.');
   $('#password').focus();
 }
 function shortcut(){
@@ -664,6 +666,7 @@ async function enter(){
     refreshInbox().catch(report);
   }
   $('#access').hidden=true;work.hidden=false;
+  if(window.CHAM_WEB)$('.identity span').textContent='Toàn quyền quản trị';
   $('#banner').hidden=true;
   if(firstOpen&&shortcut())return;
   render(true);
@@ -682,4 +685,4 @@ $('#login').addEventListener('submit',async e=>{
   }catch(err){$('#login-error').textContent=err.message;}
   finally{b.disabled=false;}
 });
-api('session').then(s=>s.authenticated?enter():showLogin(s.setup)).catch(e=>status(e.message+' Hãy tải lại trang.'));
+api('session').then(s=>{window.CHAM_WEB=s.web===true;return s.authenticated?enter():showLogin(s.setup);}).catch(e=>status(e.message+' Hãy tải lại trang.'));

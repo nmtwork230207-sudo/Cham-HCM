@@ -2,6 +2,7 @@ import express from 'express';
 import compression from 'compression';
 import { join } from 'node:path';
 import { root } from './config.mjs';
+import { webAuthentication } from './web-admin.mjs';
 import { authentication } from './auth.mjs';
 import { storage, problem } from './storage.mjs';
 import { editorial, seed } from './content.mjs';
@@ -11,7 +12,7 @@ import { fileRoutes } from './files.mjs';
 
 export async function build(config) {
   const app = express();
-  const store = await storage(config, seed);
+  const store = await storage(config, config.web?undefined:seed);
   const editor = editorial(store);
   const expected = new URL(config.origin).host;
   app.disable('x-powered-by');
@@ -24,8 +25,10 @@ export async function build(config) {
     });
     next();
   });
-  app.use(compression(), express.json({limit:'7mb'}));
-  const signedIn = await authentication(app,config);
+  if(!config.web)app.use(compression());
+  app.use('/api/login',express.json({limit:'2kb'}));
+  app.use(express.json({limit:config.web?'4mb':'7mb'}));
+  const signedIn = config.web?webAuthentication(app,config):await authentication(app,config);
   fileRoutes(app,editor,signedIn);
   adminGrants(app,config);
   app.get('/api/admin/metrics',async(req,res)=>{
@@ -36,6 +39,7 @@ export async function build(config) {
   app.get('/api/admin/connections',async(req,res)=>{
     const rev=await store.publishedRev();
     res.json({storage:config.storage,rev,http:!!(config.token||config.oauth),oauth:!!config.oauth,
+      ...(config.web?{web:true}:{}),
       stdio:config.local?join(root,'server','stdio.mjs').replaceAll('\\','/'):undefined});
   });
   app.get('/api/admin/content',async(req,res)=>{

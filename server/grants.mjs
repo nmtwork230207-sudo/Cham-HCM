@@ -65,7 +65,7 @@ export function grantStore({url,key}) {
 }
 
 export function adminGrants(app,config) {
-  if(!config.local||config.storage!=='supabase')return;
+  if((!config.local&&!config.web)||config.storage!=='supabase')return;
   const db=grantStore(config);
   app.get('/api/admin/grants',async(req,res)=>res.json(await db.list()));
   app.post('/api/admin/grants',async(req,res)=>{

@@ -51,7 +51,7 @@ export function fieldsFor(doc, path, title) {
   if(key==='audioSrc') {
     const attrs='data-path="'+path+'"';
     const logo=base==='brand.logoStory';
-    const hint=logo?'Bỏ bản thu để chỉ hiển thị phần chữ.':path.includes('.quotes.')?'Câu chưa có bản thu sẽ dùng giọng đọc của thiết bị.':'MP3, WAV hoặc M4A, tối đa 20 MB.';
+    const hint=logo?'Bỏ bản thu để chỉ hiển thị phần chữ.':path.includes('.quotes.')?'Câu chưa có bản thu sẽ dùng giọng đọc của thiết bị.':'MP3, WAV hoặc M4A, tối đa '+(window.CHAM_WEB?4:20)+' MB.';
     return wrap(`<div class="audio-box"><div class="asset-tools">
       ${button('direct','upload',value?'Thay bản thu':'Tải âm thanh',attrs,'outlined')}
       ${button('sound','music','Thư viện',attrs)}

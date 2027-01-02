@@ -6,7 +6,7 @@ export function mediaPicker({api,modal,dialog,apply,report}) {
     return `<div class="image-actions">
       ${button('file-picker','upload',model?'Tải mô hình GLB':'Tải âm thanh','data-path="'+path+'" data-kind="'+kind+'"','primary')}
       <input type="search" id="media-query" placeholder="Tìm theo tên tệp" aria-label="Tìm theo tên tệp"></div>
-      <p class="media-note">${model?'GLB 2.0 có ảnh nhúng, không nén Draco hoặc Meshopt':'MP3, WAV (PCM) hoặc M4A (AAC)'}, tối đa 20 MB.
+      <p class="media-note">${model?'GLB 2.0 có ảnh nhúng, không nén Draco hoặc Meshopt':'MP3, WAV (PCM) hoặc M4A (AAC)'}, tối đa ${window.CHAM_WEB?4:20} MB.
       ${path==='new'?'Mô hình mới được thêm vào bản nháp trang chủ. Bạn có thể đổi vị trí trước khi đăng.':''}</p>
       <div class="media-list"></div>`;
   };
@@ -45,7 +45,8 @@ export function mediaPicker({api,modal,dialog,apply,report}) {
       const holder=btn.closest('dialog')||btn.closest('.audio-box');
       if(holder)holder.inert=true;
       try {
-        if(file.size>20*1024*1024)throw Error('Vui lòng chọn tệp tối đa 20 MB.');
+        const mb=window.CHAM_WEB?4:20;
+        if(file.size>mb*1024*1024)throw Error('Vui lòng chọn tệp tối đa '+mb+' MB.');
         const payload=new FormData();payload.set('file',file);
         const row=await api('admin/'+kind,payload);
         if(!btn.isConnected)return;
