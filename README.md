@@ -60,6 +60,14 @@ Mở trang bằng địa chỉ máy chủ ở trên. Mở riêng `index.html` ch
 - Nếu đã dùng Supabase từ bản cũ, chạy lại tệp SQL để bổ sung cột định dạng tệp. Muốn dùng Supabase, chạy [supabase/schema.sql](supabase/schema.sql) trong SQL Editor của dự án, đặt `STORAGE=supabase`, `SUPABASE_URL` và `SUPABASE_SECRET_KEY` trong `.env`, rồi khởi động lại. Khóa anon và publishable là tùy chọn dành cho tích hợp riêng. Web hiện chỉ truy cập dữ liệu qua máy chủ. Không đưa khóa bí mật vào mã giao diện, Git hoặc nội dung chat. Đổi nơi lưu không tự di chuyển nội dung, tệp và hộp thư từ SQLite.
 - Trên Vercel, đặt biến Production cho STORAGE, SUPABASE_URL, SUPABASE_SECRET_KEY, PUBLIC_URL và CHAM_OAUTH_KEY như [hướng dẫn MCP](MCP.md). Chỉ đặt hai khóa bí mật ở phía máy chủ. Bản Preview dùng dữ liệu mẫu, không nhận bài và không mở MCP. Bản Production dùng dữ liệu đã đăng trên Supabase. Trang quản trị chỉ chạy trên máy riêng. Học sinh có thể đính kèm tệp tối đa 4 MB qua Vercel.
 
+## Tệp gốc của website
+
+Trong **Hệ thống → Dữ liệu**, số tệp gốc lấy từ danh sách `server/assets.json` của bản cài đặt. Tệp người dùng tải lên được đếm riêng. Để kiểm tra trực tiếp kho riêng `cham-private/assets` trên Supabase, chạy `npm run assets:verify`. Lệnh này chỉ đọc và đối chiếu từng tệp.
+
+Khi thay ảnh, âm thanh hoặc thư viện trong `assets/`, thêm các tệp cần phát hành vào Git, chạy `npm run assets:sync` trên máy đã kết nối Supabase rồi đưa `server/assets.json` vào cùng lần cập nhật. Hãy kiểm tra nội dung trước khi đồng bộ vì các tệp trong danh sách sẽ được phục vụ công khai trên website. Lệnh chỉ thêm phiên bản còn thiếu, giữ các tệp cũ để có thể quay lại và không sửa bài viết, bản nháp hoặc hộp thư.
+
+Khi dựng bản chính thức, Vercel tải các tệp từ Supabase, kiểm tra SHA-256 rồi phục vụ qua tên miền website. Nếu tệp thiếu hoặc sai nội dung, bản dựng dừng. Máy cá nhân và bản xem trước dùng bản sao trong Git, không cần khóa Supabase.
+
 ## Kiểm tra kỹ thuật
 
 ```sh

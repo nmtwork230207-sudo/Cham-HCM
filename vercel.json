@@ -1,11 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "npm run vercel-build",
+  "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
     "api/*.mjs": {
-      "includeFiles": "{js/data.js,js/site.js,assets/images/**}",
+      "includeFiles": "{js/data.js,js/site.js,server/assets.json}",
       "maxDuration": 60
     }
   },
